@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/mcp.ts": {
+      "includeFiles": "public/atlas-widget.html"
+    }
+  },
   "rewrites": [
     {
       "source": "/mcp",
