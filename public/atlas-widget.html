@@ -65,7 +65,7 @@ ready=request("ui/initialize",{appInfo:{name:"atlas-browser",version:"0.2.0"},ap
 async function call(name,args){await ready;return request("tools/call",{name,arguments:args})}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function safeUrl(s){try{const u=new URL(s);return ["http:","https:"].includes(u.protocol)?u.href:null}catch{return null}}
-function extractYouTubeId(raw){try{const u=new URL(raw);if(u.hostname==="youtu.be"||u.hostname.endsWith(".youtu.be"))return u.pathname.split("/").filter(Boolean)[0]||null;if(!/(^|\\.)youtube\\.com$/i.test(u.hostname))return null;const v=u.searchParams.get("v");if(v)return v;const parts=u.pathname.split("/").filter(Boolean);if(["embed","shorts","live"].includes(parts[0]))return parts[1]||null;return null}catch{return null}}
+function extractYouTubeId(raw){try{const u=new URL(raw);if(u.hostname==="youtu.be"||u.hostname.endsWith(".youtu.be"))return u.pathname.split("/").filter(Boolean)[0]||null;if(!(u.hostname==="youtube.com"||u.hostname.endsWith(".youtube.com")))return null;const v=u.searchParams.get("v");if(v)return v;const parts=u.pathname.split("/").filter(Boolean);if(["embed","shorts","live"].includes(parts[0]))return parts[1]||null;return null}catch{return null}}
 function render(data){
  if(!data)return;
  if(data.mode==="search"){
