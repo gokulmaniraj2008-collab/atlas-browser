@@ -76,7 +76,8 @@ let rpcId=0;const pending=new Map();let ready;let lastResults=[];
 function notify(method,params){parent.postMessage({jsonrpc:"2.0",method,params},"*")}
 function request(method,params){return new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject});parent.postMessage({jsonrpc:"2.0",id,method,params},"*")})}
 addEventListener("message",e=>{if(e.source!==parent)return;const m=e.data;if(m?.jsonrpc!=="2.0")return;if(typeof m.id==="number"&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result);return}if(m.method==="ui/notifications/host-context-changed")applyTheme(m.params?.hostContext?.theme);if(m.method==="ui/notifications/tool-result"){const d=m.params?.structuredContent;if(d)render(d)}});
-function applyTheme(theme){if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme;}\nready=request("ui/initialize",{appInfo:{name:"atlas-browser",version:"0.2.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(result=>{applyTheme(result?.hostContext?.theme);notify("ui/notifications/initialized",{});});
+function applyTheme(theme){if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme;}
+ready=request("ui/initialize",{appInfo:{name:"atlas-browser",version:"0.2.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(result=>{applyTheme(result?.hostContext?.theme);notify("ui/notifications/initialized",{});});
 async function call(name,args){await ready;return request("tools/call",{name,arguments:args})}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function safeUrl(s){try{const u=new URL(s);return ["http:","https:"].includes(u.protocol)?u.href:null}catch{return null}}
