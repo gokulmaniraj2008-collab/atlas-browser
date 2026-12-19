@@ -31,7 +31,7 @@ The browser provider may have separate pricing, quotas, regional restrictions or
 - A fresh browser context is created and closed for each screenshot call. No cookies or credentials are accepted or returned.
 - Page navigation has a timeout; screenshots are viewport-sized JPEGs with a response-size cap.
 - This is not a persistent browser profile, an authentication bypass, a CAPTCHA bypass, or a guarantee of compatibility with every website.
-- The tool does not perform clicks, form submissions, payments, or account changes.
+- The tool does not perform clicks, form submissions, payments, or account changes. Remote screenshot requests are limited to 8 per client per minute and at most 2 concurrent browser sessions per serverless instance; this in-memory guard is per instance, so a durable shared limiter and provider-side egress controls remain recommended for high-volume public use.
 
 ## Run locally
 
