@@ -39,6 +39,25 @@ button,input{font:inherit}
 .footer{border-top:1px solid #334155;background:#172033;color:#cbd5e1;padding:10px 14px;font-size:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 img.preview{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;background:#0b1220;border:1px solid #475569;border-radius:10px}
 @media(max-width:420px){body{padding:6px}.top,.body{padding:11px}.brand{font-size:14px}.search button{padding:0 13px}.page article{font-size:13px}}
+
+:root{--atlas-surface:#111827;--atlas-header:#172033;--atlas-input:#0b1220;--atlas-text:#f8fafc;--atlas-muted:#cbd5e1;--atlas-link:#93b4ff;--atlas-border:#334155;--atlas-focus:#a5bfff;--atlas-button:#365cff;--atlas-button-text:#fff;color-scheme:dark}
+:root[data-theme="light"]{--atlas-surface:#fff;--atlas-header:#f1f5f9;--atlas-input:#fff;--atlas-text:#172033;--atlas-muted:#475569;--atlas-link:#1747b8;--atlas-border:#cbd5e1;--atlas-focus:#1747b8;--atlas-button:#2448c7;--atlas-button-text:#fff;color-scheme:light}
+html,body{color:var(--atlas-text)}
+body{color:var(--atlas-text)!important}
+.shell{background:var(--atlas-surface);color:var(--atlas-text);border-color:var(--atlas-border)}
+.top,.footer{background:var(--atlas-header);border-color:var(--atlas-border);color:var(--atlas-muted)}
+.brand,.page h2{color:var(--atlas-text)}
+.search input{background:var(--atlas-input)!important;color:var(--atlas-text)!important;border-color:var(--atlas-border)}
+.search input::placeholder{color:var(--atlas-muted)}
+.search input:focus{border-color:var(--atlas-focus);box-shadow:0 0 0 2px color-mix(in srgb,var(--atlas-focus) 35%,transparent)}
+.search button,.open{background:var(--atlas-button);color:var(--atlas-button-text)}
+.hint,.status,.result p,.result .domain,.page .url,.page article,.empty,.footer{color:var(--atlas-muted)}
+.body{background:var(--atlas-surface);color:var(--atlas-text)}
+.result{border-color:var(--atlas-border)}
+.result a,.page .url a{color:var(--atlas-link)}
+.back{background:var(--atlas-header);color:var(--atlas-text);border-color:var(--atlas-border)}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--atlas-focus);outline-offset:2px}
+@media(max-width:420px){.search{gap:7px}.search button{min-width:48px;min-height:44px;padding:0 12px}.search input{min-height:44px}}
 </style>
 </head>
 <body>
@@ -56,8 +75,8 @@ const view=document.querySelector("#view"),form=document.querySelector("#form"),
 let rpcId=0;const pending=new Map();let ready;let lastResults=[];
 function notify(method,params){parent.postMessage({jsonrpc:"2.0",method,params},"*")}
 function request(method,params){return new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject});parent.postMessage({jsonrpc:"2.0",id,method,params},"*")})}
-addEventListener("message",e=>{if(e.source!==parent)return;const m=e.data;if(m?.jsonrpc!=="2.0")return;if(typeof m.id==="number"&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result);return}if(m.method==="ui/notifications/tool-result"){const d=m.params?.structuredContent;if(d)render(d)}});
-ready=request("ui/initialize",{appInfo:{name:"atlas-browser",version:"0.2.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(()=>notify("ui/notifications/initialized",{}));
+addEventListener("message",e=>{if(e.source!==parent)return;const m=e.data;if(m?.jsonrpc!=="2.0")return;if(typeof m.id==="number"&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result);return}if(m.method==="ui/notifications/host-context-changed")applyTheme(m.params?.hostContext?.theme);if(m.method==="ui/notifications/tool-result"){const d=m.params?.structuredContent;if(d)render(d)}});
+function applyTheme(theme){if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme;}\nready=request("ui/initialize",{appInfo:{name:"atlas-browser",version:"0.2.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(result=>{applyTheme(result?.hostContext?.theme);notify("ui/notifications/initialized",{});});
 async function call(name,args){await ready;return request("tools/call",{name,arguments:args})}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function safeUrl(s){try{const u=new URL(s);return ["http:","https:"].includes(u.protocol)?u.href:null}catch{return null}}
