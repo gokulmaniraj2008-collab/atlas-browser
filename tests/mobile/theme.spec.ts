@@ -10,13 +10,13 @@ for(const hostTheme of ["light","dark"] as const){
   const frame=page.frameLocator("#atlas");await expect(frame.locator("html")).toHaveAttribute("data-host-ready","true");
   await expect(frame.locator("html")).toHaveAttribute("data-theme","light");
   await frame.locator("#q").fill("agriculture");await frame.locator("#go").click();await expect(frame.getByText("Agriculture journal — MDPI")).toBeVisible();
-  const metrics=await frame.locator(".result a").first().evaluate(el=>{const shell=getComputedStyle(document.querySelector(".shell")!),link=getComputedStyle(el),body=getComputedStyle(document.querySelector(".result p")!),button=getComputedStyle(document.querySelector("#go")!),input=getComputedStyle(document.querySelector("#q")!);return{background:shell.backgroundColor,link:link.color,text:body.color,buttonBackground:button.backgroundColor,buttonText:button.color,inputBackground:input.backgroundColor,inputText:input.color,placeholder:getComputedStyle(document.querySelector("#q"),"::placeholder").color};});
+  const metrics=await frame.locator(".result button").first().evaluate(el=>{const shell=getComputedStyle(document.querySelector(".shell")!),link=getComputedStyle(el),body=getComputedStyle(document.querySelector(".result p")!),button=getComputedStyle(document.querySelector("#go")!),input=getComputedStyle(document.querySelector("#q")!);return{background:shell.backgroundColor,link:link.color,text:body.color,buttonBackground:button.backgroundColor,buttonText:button.color,inputBackground:input.backgroundColor,inputText:input.color,placeholder:getComputedStyle(document.querySelector("#q"),"::placeholder").color};});
   expect(contrast(metrics.link,metrics.background),"link contrast").toBeGreaterThanOrEqual(4.5);
   expect(contrast(metrics.text,metrics.background),"body text contrast").toBeGreaterThanOrEqual(4.5);
   expect(contrast(metrics.buttonText,metrics.buttonBackground),"button contrast").toBeGreaterThanOrEqual(4.5);
   expect(contrast(metrics.inputText,metrics.inputBackground),"input text contrast").toBeGreaterThanOrEqual(4.5);
   expect(contrast(metrics.placeholder,metrics.inputBackground),"placeholder contrast").toBeGreaterThanOrEqual(4.5);
-  await frame.locator("#q").focus();const focus=await frame.locator("#q").evaluate(el=>({outline:getComputedStyle(el).outlineStyle,width:getComputedStyle(el).outlineWidth,shadow:getComputedStyle(el).boxShadow}));
+  await frame.locator("#q").evaluate(el=>el.focus({focusVisible:true}));const focus=await frame.locator("#q").evaluate(el=>({outline:getComputedStyle(el).outlineStyle,width:getComputedStyle(el).outlineWidth,shadow:getComputedStyle(el).boxShadow}));
   expect(focus.outline==="none"&&focus.shadow==="none","input focus indicator must be visible").toBeFalsy();
   if(hostTheme==="light")await captureScreenshot(page,"test-results/screenshots/theme-light-393x852.png");
  });

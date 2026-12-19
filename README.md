@@ -1,83 +1,50 @@
 # Atlas Browser
 
-Atlas Browser is an experimental ChatGPT App built with the Model Context Protocol (MCP) and MCP Apps UI standard.
+Atlas Browser is an experimental MCP App with a mobile-responsive, always-light web-reader interface. It is not a full interactive browser.
 
 ## Current capabilities
 
-- `search_web`: searches the public web through Tavily when configured, with public search fallbacks.
-- `open_page`: fetches and extracts readable text from a public HTTP/HTTPS page. It does not execute page JavaScript.
-- `get_screenshot`: opens a public URL in an isolated Chromium context through a configured remote Playwright-compatible CDP endpoint, then returns a JPEG screenshot and page-text preview. This is real browser rendering, not an HTTP-fetch substitute.
-- The in-chat widget uses a light theme only and includes browser-style Back, Forward and Reload controls, an address/search bar, extracted page reading, and screenshot previews.
-- An animated cursor indicator visibly moves to controls when they are clicked or tapped; this is interaction feedback inside the Atlas widget, not a remote-page automation agent.
-- Natural-language YouTube requests such as “open YouTube and play a random Tamil song” become a YouTube-focused search; Atlas selects a matching result and hands playback off when the user taps the YouTube action.
+- `search_web`: uses Tavily when configured; otherwise searches with Bing RSS and a DuckDuckGo fallback. YouTube-specific intent may use the public YouTube video feed, with a search fallback. URLs are screened and results are deduplicated and capped. Provider failures are reported, not fabricated.
+- `open_page`: fetches public HTML/plain text, validates up to five redirects, caps streamed response data at 800 KB, and extracts a title, readable text, and up to 30 sanitized HTTP(S) links. The widget presents links for reader navigation. Page scripts do not execute inside Atlas. Script-heavy or interactive pages may be incomplete.
+- `get_screenshot`: captures a public URL in isolated Chromium through a configured remote Playwright-compatible CDP endpoint and returns a JPEG. It requires server-side `BROWSER_WS_ENDPOINT`; otherwise the tool returns an explicit configuration error.
+- The in-chat reader offers search/address entry, Back/Forward/Reload/Home, current title/URL, readable page text, navigation history in the current widget instance, loading/errors, and an animated tap pointer/ripple. It forces a light color scheme and respects reduced-motion preferences.
+- Short natural-language commands cover search, first result, navigation, opening YouTube, and Tamil-song search intent. The reader does **not** play audio or video, does not verify autoplay, and does not claim playback success. Open a YouTube result on YouTube to play it.
 
-Existing search and text-reader behavior is preserved. Browser automation currently covers one isolated, one-shot screenshot capture per call; persistent remote sessions, remote-page clicking, typing, scrolling and authenticated browsing are not implemented. The in-widget cursor only visualizes interaction with Atlas's own controls.
+## Explicit limitations
 
-## Stack
+Arbitrary webpage click/type/scroll actions, browser tabs, persistent remote sessions, authenticated browsing, and media playback are not implemented. Reader history is transient in-memory state, not persistent across widget reloads. The UI is a text reader, not an embedded arbitrary website. Application-level IP checks are defense in depth, not a substitute for network-level egress controls; DNS rebinding remains a provider/network-layer concern.
 
-- Node.js 22.x and TypeScript
-- `@modelcontextprotocol/sdk` and `@modelcontextprotocol/ext-apps`
-- `playwright-core` as a remote browser client
-- Vercel serverless functions for the MCP endpoint
+## Stack and configuration
 
-## Browser service configuration
+- Node.js 22.x, TypeScript, MCP SDK and MCP Apps SDK
+- Vercel serverless endpoint (`/mcp`, rewritten to `/api/mcp`)
+- `playwright-core` remote CDP client for screenshot capture only
 
-The Vercel function cannot keep a local Chromium process or browser session alive. To enable `get_screenshot`, configure `BROWSER_WS_ENDPOINT` as a secret environment variable in the deployment. It must be a `wss://` Playwright Chromium CDP WebSocket endpoint from a browser service you trust. The endpoint and its credentials remain server-side. Without it, `get_screenshot` returns an explicit configuration error.
+Set `TAVILY_API_KEY` server-side to enable Tavily as the primary search provider. Without it, Bing RSS is primary and DuckDuckGo is the fallback. Provider requests use timeouts; provider markup may change.
 
-The browser provider may have separate pricing, quotas, regional restrictions or usage terms; this repository does not bundle or select a provider. Use a provider that supports isolated contexts and permits the intended public-web workload.
+Set `BROWSER_WS_ENDPOINT` as a Vercel server-side secret to enable screenshots. It must be a trusted `wss://` Playwright Chromium CDP endpoint. A fresh isolated context is created and closed per screenshot call. In-memory guardrails limit each client to 8 screenshot requests per minute and 2 concurrent browser calls per serverless instance; these are per-instance controls, not a global quota. The browser service may have independent cost, quota and terms.
 
-## Security and limitations
+## Security
 
-- Only HTTP/HTTPS URLs without embedded credentials are accepted.
-- Localhost and known private/reserved IP ranges are rejected; hostnames are resolved before navigation, and browser requests are checked as they occur. This is defense in depth, not a substitute for network-level egress controls at the browser provider.
-- A fresh browser context is created and closed for each screenshot call. No cookies or credentials are accepted or returned.
-- Page navigation has a timeout; screenshots are viewport-sized JPEGs with a response-size cap.
-- This is not a persistent browser profile, an authentication bypass, a CAPTCHA bypass, or a guarantee of compatibility with every website.
-- The tool does not perform clicks, form submissions, payments, or account changes. Remote screenshot requests are limited to 8 per client per minute and at most 2 concurrent browser sessions per serverless instance; this in-memory guard is per instance, so a durable shared limiter and provider-side egress controls remain recommended for high-volume public use.
+Only public HTTP/HTTPS URLs without embedded credentials are accepted. Local, private and reserved network addresses are rejected, including resolved host addresses and redirect destinations. Browser screenshot requests are also routed through URL checks. Provider-level egress controls are still recommended. No page JavaScript is inserted or evaluated in the reader widget.
 
-## Run locally
+## Local development and tests
 
 ```bash
 npm install
 npm run build
+npm run lint
+npm test
+npm run test:mobile
 npm run dev
 ```
 
-For local development, a `BROWSER_WS_ENDPOINT` is required to call `get_screenshot`; `/usr/bin/chromium` is used only by the repository's local verification procedure, not by the deployed function.
+`lint` is currently the TypeScript compiler check (`tsc --noEmit`); there is no separate stylistic linter configured. The security tests exercise blocked IPs, redirect checks and byte limits. The root-level Playwright widget suite uses local Chromium and a JSON-RPC host fixture. The separate upstream M6 mobile suite covers 393×852, 360×800, 375×812, 412×915, 768×1024 and 1280×800, including theme, accessibility, navigation and responsive behavior. These Chromium viewport tests are emulation, not real Android hardware or ChatGPT Android-host validation. Test reports and screenshots are generated under `test-results/`; a representative local light-theme screenshot is checked in at `artifacts/atlas-mobile-dark-host-light.png`.
 
-The MCP endpoint is `/mcp` (rewritten to `/api/mcp`); health check: `/api/health`.
+The optional screenshot-provider test runs only when `BROWSER_WS_ENDPOINT` is configured; otherwise that capability remains unverified. Health check: `/api/health`. The app UI is provided through the MCP App resource to compatible hosts.
 
-## Deployment
+## Deployment and roadmap
 
-The Vercel project uses the Other framework preset so `/api/mcp` is deployed as a serverless function. After configuring `BROWSER_WS_ENDPOINT`, deploy and verify `/api/health` and the MCP `tools/list` response. The root URL is not a user-facing browser page; the interactive interface is supplied as an MCP App resource inside a compatible host.
+The linked Vercel project is `atlas-browser-mcp`. Production deployment requires a pushed `main` commit and must be checked for READY status. The production MCP URL is `https://atlas-browser-mcp.vercel.app/mcp`.
 
-## Roadmap
-
-1. Real browser rendering and screenshots (implemented; requires remote endpoint configuration).
-2. Persistent remote browser sessions with click, type, scroll and navigation actions.
-3. Isolated persistent tabs and sessions using a dedicated state store and browser service.
-4. Multi-step AI-controlled browsing and Android host testing.
-5. Hardened network-level egress restrictions and operational rate limits before broader public release.
-
-## M6 mobile quality assurance
-
-The repository includes a Playwright Test suite that runs Chromium against the **actual** `public/atlas-widget.html` inside a small MCP Apps host test harness. The harness implements the widget's JSON-RPC initialization and tool-call bridge; it is not a replacement widget or a static HTML test.
-
-Run locally with Node.js 22:
-
-```bash
-npm install
-npx playwright install chromium
-npm run build
-npm run test:mobile
-npm run test:mobile:report
-npm run test:mobile:screenshots
-```
-
-The responsive suite covers 393×852, 360×800, 375×812, 412×915, 768×1024 and 1280×800. It checks the real widget iframe for horizontal overflow and usable search controls and saves screenshots under `test-results/screenshots/`. Other tests cover search-result selection, page rendering/navigation, keyboard focus, simulated error recovery, light/dark theme contrast (WCAG 2.2 AA normal-text target 4.5:1), and a live Chromium navigation to the MDPI Agriculture journal page.
-
-The JSON execution report is written to `test-results/report.json`. The optional remote-provider test runs only when `BROWSER_WS_ENDPOINT` is present in the environment; without it, remote-provider verification is explicitly reported as NOT TESTED. GitHub Actions installs Chromium, runs the build and suite, and uploads reports/screenshots even on failure.
-
-**Scope boundary:** Playwright mobile emulation verifies responsive layout and touch-capable browser behavior; it does not prove rendering inside the native ChatGPT Android host. That requires a separate test on a physical Android device with the ChatGPT app and the connected MCP App.
-
-The widget intentionally forces a light theme regardless of the MCP host theme, with scoped styles and visible keyboard focus styling. YouTube playback is handed off to YouTube after an explicit user tap; autoplay inside the ChatGPT widget is not claimed or guaranteed.
+Roadmap: real Android/ChatGPT-host testing; persistent browser sessions and tabs; safe page actions with explicit action boundaries; network-level egress controls and distributed rate limits before broader public use.

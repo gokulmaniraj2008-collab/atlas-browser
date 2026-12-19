@@ -19,14 +19,30 @@ function isBlockedAddress(address: string): boolean {
     return a === 0 || a === 10 || a === 127 || a >= 224 ||
       (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19));
+      (a === 192 && b === 0) || (a === 192 && b === 2) ||
+      (a === 198 && (b === 18 || b === 19 || b === 51)) ||
+      (a === 203 && b === 0) || (a === 255 && b === 255);
   }
   if (isIP(value) === 6) {
-    return value === "::" || value === "::1" || value.startsWith("fe8") ||
-      value.startsWith("fe9") || value.startsWith("fea") || value.startsWith("feb") ||
-      value.startsWith("fc") || value.startsWith("fd") || value.startsWith("ff") ||
-      value.startsWith("::ffff:127.") || value.startsWith("::ffff:10.") ||
-      value.startsWith("::ffff:192.168.") || value.startsWith("::ffff:169.254.");
+    const tail = value.match(/^::ffff:(\d+\.\d+\.\d+\.\d+|[0-9a-f]{1,4}:[0-9a-f]{1,4})$/);
+    if (tail) {
+      let mapped = tail[1];
+      if (!mapped.includes(".")) {
+        const [high, low] = mapped.split(":").map((part) => parseInt(part, 16));
+        mapped = [high >> 8, high & 255, low >> 8, low & 255].join(".");
+      }
+      return isBlockedAddress(mapped);
+    }
+    const halves = value.split("::");
+    const left = halves[0] ? halves[0].split(":") : [];
+    const right = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
+    const groups = [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right].map((part) => parseInt(part || "0", 16));
+    const first = groups[0] ?? 0;
+    const second = groups[1] ?? 0;
+    const globallyRoutable = first >= 0x2000 && first <= 0x3fff;
+    return !globallyRoutable || first === 0x2002 ||
+      (first === 0x2001 && (second <= 0x01ff || second === 0x0db8)) ||
+      first === 0x3fff || value.startsWith("ff");
   }
   return true;
 }
