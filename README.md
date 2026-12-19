@@ -7,7 +7,8 @@ Atlas Browser is an experimental ChatGPT App built with the Model Context Protoc
 - `search_web`: searches the public web through Tavily when configured, with public search fallbacks.
 - `open_page`: fetches and extracts readable text from a public HTTP/HTTPS page. It does not execute page JavaScript.
 - `get_screenshot`: opens a public URL in an isolated Chromium context through a configured remote Playwright-compatible CDP endpoint, then returns a JPEG screenshot and page-text preview. This is real browser rendering, not an HTTP-fetch substitute.
-- The in-chat widget can render search results, extracted page text, and screenshot previews.
+- The in-chat widget uses a light theme only and can render search results, extracted page text, and screenshot previews.
+- Natural-language YouTube requests such as “open YouTube and play a random Tamil song” become a YouTube-focused search; Atlas selects a matching result and hands playback off when the user taps the YouTube action.
 
 Existing search and text-reader behavior is preserved. Browser automation currently covers one isolated, one-shot screenshot capture per call; persistent sessions, tabs, clicking, typing, scrolling and authenticated browsing are not implemented.
 
@@ -78,4 +79,4 @@ The JSON execution report is written to `test-results/report.json`. The optional
 
 **Scope boundary:** Playwright mobile emulation verifies responsive layout and touch-capable browser behavior; it does not prove rendering inside the native ChatGPT Android host. That requires a separate test on a physical Android device with the ChatGPT app and the connected MCP App.
 
-The widget now accepts the MCP host's `hostContext.theme` during `ui/initialize` and subsequent `ui/notifications/host-context-changed` notifications, with scoped theme variables and visible keyboard focus styling.
+The widget intentionally forces a light theme regardless of the MCP host theme, with scoped styles and visible keyboard focus styling. YouTube playback is handed off to YouTube after an explicit user tap; autoplay inside the ChatGPT widget is not claimed or guaranteed.
