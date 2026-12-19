@@ -3,7 +3,17 @@ import { lookup } from "node:dns/promises";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 
 const NAVIGATION_TIMEOUT_MS = 20_000;
-const MAX_SCREENSHOT_BYTES = 1_500_000;\nconst MAX_REQUESTS_PER_MINUTE = 8;\nconst MAX_CONCURRENT_BROWSERS = 2;\nconst RATE_WINDOW_MS = 60_000;\nconst rateBuckets = new Map<string, { startedAt: number; count: number }>();\nlet activeBrowsers = 0;
+const MAX_SCREENSHOT_BYTES = 1_500_000;
+const MAX_REQUESTS_PER_MINUTE = 8;
+const MAX_CONCURRENT_BROWSERS = 2;
+const RATE_WINDOW_MS = 60_000;
+const rateBuckets = new Map<string, { startedAt: number; count: number }>();
+let activeBrowsers = 0;
+const MAX_REQUESTS_PER_MINUTE = 8;
+const MAX_CONCURRENT_BROWSERS = 2;
+const RATE_WINDOW_MS = 60_000;
+const rateBuckets = new Map<string, { startedAt: number; count: number }>();
+let activeBrowsers = 0;
 
 type Address = { address: string; family: number };
 
@@ -82,15 +92,31 @@ export async function getRemoteScreenshot(rawUrl: string, clientKey = "anonymous
   try { ws = new URL(endpoint); } catch { throw new Error("BROWSER_WS_ENDPOINT must be a valid secure WebSocket URL."); }
   if (ws.protocol !== "wss:") throw new Error("BROWSER_WS_ENDPOINT must use secure wss:// transport.");
 
-  const browser = await chromium.connectOverCDP(endpoint, { timeout: 15_000 });
+  const now = Date.now();
+  let bucket = rateBuckets.get(clientKey);
+  if (!bucket || now - bucket.startedAt >= RATE_WINDOW_MS) {
+    bucket = { startedAt: now, count: 0 };
+    rateBuckets.set(clientKey, bucket);
+  }
+  if (bucket.count >= MAX_REQUESTS_PER_MINUTE) throw new Error("Screenshot rate limit exceeded. Try again in one minute.");
+  if (activeBrowsers >= MAX_CONCURRENT_BROWSERS) throw new Error("Browser capacity is temporarily full. Try again shortly.");
+  bucket.count += 1;
+  activeBrowsers += 1;
+  if (rateBuckets.size > 2000) {
+    for (const [key, value] of rateBuckets) if (now - value.startedAt >= RATE_WINDOW_MS) rateBuckets.delete(key);
+  }
+
+  let browser: Awaited<ReturnType<typeof chromium.connectOverCDP>> | undefined;
   let context: BrowserContext | undefined;
   try {
+    browser = await chromium.connectOverCDP(endpoint, { timeout: 15_000 });
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
     await guardContext(context);
     const page = await context.newPage();
     return await capturePage(page, rawUrl);
   } finally {
     await context?.close().catch(() => undefined);
-    await browser.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
+    activeBrowsers = Math.max(0, activeBrowsers - 1);
   }
 }
