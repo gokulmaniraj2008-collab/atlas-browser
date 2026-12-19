@@ -1,20 +1,84 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Atlas Browser</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Atlas Browser</title>
 <style>
-:root{color-scheme:light dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}*{box-sizing:border-box}body{margin:0;padding:14px;background:transparent;color:var(--color,#222)}.shell{border:1px solid #8884;border-radius:18px;overflow:hidden;background:color-mix(in srgb,Canvas 96%,#888 4%);box-shadow:0 8px 28px #00000012}.top{padding:12px;border-bottom:1px solid #8883}.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;margin-bottom:10px}.mark{width:25px;height:25px;border-radius:8px;background:#365cff;color:white;display:grid;place-items:center}.search{display:flex;gap:7px}.search input{min-width:0;flex:1;border:1px solid #8885;border-radius:11px;padding:11px 12px;background:Canvas;color:CanvasText;font-size:14px}.search button,.open{border:0;border-radius:10px;background:#365cff;color:white;padding:0 15px;font-weight:600;cursor:pointer}.hint{font-size:11px;opacity:.6;margin:8px 2px 0}.body{padding:12px;min-height:170px}.status{font-size:12px;opacity:.65;margin-bottom:10px}.result{padding:12px 0;border-bottom:1px solid #8883}.result a{color:#5274ff;font-weight:650;text-decoration:none;font-size:14px}.result p{font-size:12px;line-height:1.5;opacity:.75;margin:5px 0 0}.page h2{font-size:18px;margin:0 0 8px}.page .url{font-size:11px;opacity:.6;overflow-wrap:anywhere;margin-bottom:12px}.page article{font-size:13px;line-height:1.7;white-space:normal}.empty{padding:32px 8px;text-align:center;opacity:.6;font-size:13px}.back{border:1px solid #8885;background:transparent;color:inherit;padding:7px 10px;border-radius:9px;margin-bottom:12px;cursor:pointer}.footer{border-top:1px solid #8883;padding:9px 12px;font-size:10px;opacity:.55;display:flex;justify-content:space-between}
-</style></head><body><main class="shell"><header class="top"><div class="brand"><span class="mark">A</span> Atlas Browser <span style="font-size:10px;opacity:.55;font-weight:500">BETA</span></div><form class="search" id="form"><input id="q" placeholder="Search the web or enter a URL…" autocomplete="off"><button id="go">Go</button></form><div class="hint">Search public websites · Read pages inside ChatGPT</div></header><section class="body" id="view"><div class="empty">Search for something to start browsing.</div></section><footer class="footer"><span>Powered by Atlas Browser</span><span>Safe text-only page reader</span></footer></main>
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;min-width:0;background:transparent;color:#f8fafc}
+body{padding:10px;color:#f8fafc!important}
+button,input{font:inherit}
+.shell{width:100%;max-width:100%;overflow:hidden;border:1px solid #475569;background:#111827;color:#f8fafc;border-radius:18px;box-shadow:0 8px 28px #0005}
+.top{padding:14px;border-bottom:1px solid #334155;background:#172033}
+.brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:15px;margin-bottom:12px;color:#f8fafc}
+.mark{width:28px;height:28px;flex:0 0 28px;border-radius:9px;background:#365cff;color:white;display:grid;place-items:center}
+.beta{font-size:10px;color:#a5b4fc;font-weight:600}
+.search{display:flex;gap:8px;min-width:0}
+.search input{min-width:0;width:100%;flex:1;border:1px solid #64748b;border-radius:11px;padding:12px;background:#0b1220!important;color:#f8fafc!important;font-size:14px;outline:none}
+.search input::placeholder{color:#94a3b8}
+.search input:focus{border-color:#7c9cff;box-shadow:0 0 0 2px #365cff44}
+.search button,.open{border:0;border-radius:10px;background:#365cff;color:#fff;padding:0 17px;font-weight:700;cursor:pointer;min-height:42px}
+.search button:disabled{opacity:.6;cursor:wait}
+.hint{font-size:11px;color:#cbd5e1;margin:9px 2px 0}
+.body{padding:14px;min-height:170px;background:#111827;color:#f8fafc}
+.status{font-size:12px;color:#cbd5e1;margin-bottom:10px;overflow-wrap:anywhere}
+.result{padding:12px 0;border-bottom:1px solid #334155}
+.result a{color:#93b4ff;font-weight:700;text-decoration:none;font-size:14px;overflow-wrap:anywhere}
+.result a:focus,.result a:hover{text-decoration:underline}
+.result p{font-size:12px;line-height:1.55;color:#d1d5db;margin:6px 0 0;overflow-wrap:anywhere}
+.result .domain{font-size:11px;color:#94a3b8}
+.page h2{font-size:18px;line-height:1.35;margin:0 0 8px;color:#fff;overflow-wrap:anywhere}
+.page .url{font-size:11px;color:#cbd5e1;overflow-wrap:anywhere;margin-bottom:14px;line-height:1.6}
+.page .url a{color:#a5bfff}
+.page article{font-size:14px;line-height:1.75;color:#f1f5f9;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto}
+.empty{padding:30px 8px;text-align:center;color:#cbd5e1;font-size:13px;line-height:1.6}
+.back{border:1px solid #64748b;background:#1e293b;color:#f8fafc;padding:8px 11px;border-radius:9px;margin:0 0 13px;cursor:pointer}
+.footer{border-top:1px solid #334155;background:#172033;color:#cbd5e1;padding:10px 14px;font-size:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+img.preview{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;background:#0b1220;border:1px solid #475569;border-radius:10px}
+@media(max-width:420px){body{padding:6px}.top,.body{padding:11px}.brand{font-size:14px}.search button{padding:0 13px}.page article{font-size:13px}}
+</style>
+</head>
+<body>
+<main class="shell">
+<header class="top">
+<div class="brand"><span class="mark">A</span><span>Atlas Browser</span><span class="beta">BETA</span></div>
+<form class="search" id="form"><input id="q" placeholder="Search the web or enter a URL…" autocomplete="off" aria-label="Search the web or enter a URL"><button id="go" type="submit">Go</button></form>
+<div class="hint">Search public websites · Read pages inside ChatGPT</div>
+</header>
+<section class="body" id="view" aria-live="polite"><div class="empty">Search for something to start browsing.</div></section>
+<footer class="footer"><span>Powered by Atlas Browser</span><span>Public web reader</span></footer>
+</main>
 <script>
 const view=document.querySelector("#view"),form=document.querySelector("#form"),input=document.querySelector("#q"),go=document.querySelector("#go");
-let rpcId=0;const pending=new Map();let ready;
+let rpcId=0;const pending=new Map();let ready;let lastResults=[];
 function notify(method,params){parent.postMessage({jsonrpc:"2.0",method,params},"*")}
 function request(method,params){return new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject});parent.postMessage({jsonrpc:"2.0",id,method,params},"*")})}
-addEventListener("message",e=>{if(e.source!==parent)return;const m=e.data;if(m?.jsonrpc!=="2.0")return;if(typeof m.id==="number"&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result);return}if(m.method==="ui/notifications/tool-result")render(m.params?.structuredContent)});
-ready=request("ui/initialize",{appInfo:{name:"atlas-browser",version:"0.1.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(()=>notify("ui/notifications/initialized",{}));
+addEventListener("message",e=>{if(e.source!==parent)return;const m=e.data;if(m?.jsonrpc!=="2.0")return;if(typeof m.id==="number"&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result);return}if(m.method==="ui/notifications/tool-result"){const d=m.params?.structuredContent;if(d)render(d)}});
+ready=request("ui/initialize",{appInfo:{name:"atlas-browser",version:"0.2.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(()=>notify("ui/notifications/initialized",{}));
 async function call(name,args){await ready;return request("tools/call",{name,arguments:args})}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function render(data){if(!data)return;if(data.mode==="search"){view.innerHTML='<div class="status">Search results for <b>'+esc(data.query)+'</b> · '+data.results.length+' results</div>'+data.results.map((r,i)=>'<div class="result"><a href="#" data-index="'+i+'">'+esc(r.title)+'</a><p>'+esc(r.snippet)+'</p><p>'+esc(new URL(r.url).hostname)+'</p></div>').join("")||'<div class="empty">No results found.</div>';view.querySelectorAll("[data-index]").forEach(a=>a.onclick=async e=>{e.preventDefault();const r=data.results[Number(a.dataset.index)];await openPage(r.url)});window.lastResults=data.results}else if(data.mode==="page"){view.innerHTML='<button class="back" id="back">← Search results</button><div class="page"><h2>'+esc(data.title)+'</h2><div class="url">'+esc(data.url)+' · <a href="'+esc(data.url)+'" target="_blank" rel="noopener">Open original</a></div><article>'+esc(data.text)+'</article></div>';document.querySelector("#back").onclick=()=>render({mode:"search",query:"Recent results",results:window.lastResults||[]})}else if(data.mode==="screenshot"){view.innerHTML="<div class=\"page\"><h2>"+esc(data.title)+"</h2><div class=\"url\">"+esc(data.url)+"</div><img alt=\"Screenshot of "+esc(data.title)+"\" src=\"data:image/jpeg;base64,"+esc(data.screenshot)+"\" style=\"display:block;width:100%;height:auto;border:1px solid #8885;border-radius:10px\"><p style=\"font-size:12px;line-height:1.5;opacity:.75\">"+esc(data.pageText)+"</p></div>"}}
-async function search(q){setBusy(true);view.innerHTML='<div class="empty">Searching the web…</div>';try{const r=await call("search_web",{query:q});render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Search failed: '+esc(e.message||"Try again")+'</div>'}finally{setBusy(false)}}
-async function openPage(url){setBusy(true);view.innerHTML='<div class="empty">Opening page…</div>';try{const r=await call("open_page",{url});render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Could not open page: '+esc(e.message||"Try again")+'</div>'}finally{setBusy(false)}}
+function safeUrl(s){try{const u=new URL(s);return ["http:","https:"].includes(u.protocol)?u.href:null}catch{return null}}
+function render(data){
+ if(!data)return;
+ if(data.mode==="search"){
+  lastResults=Array.isArray(data.results)?data.results:[];
+  view.innerHTML='<div class="status">Search results for <b>'+esc(data.query)+'</b> · '+lastResults.length+' results</div>'+ (lastResults.map((r,i)=>{const href=safeUrl(r.url);return '<div class="result"><a href="#" data-index="'+i+'">'+esc(r.title||r.url||"Untitled result")+'</a><p>'+esc(r.snippet||"No description available.")+'</p><p class="domain">'+esc(href?new URL(href).hostname:"")+'</p></div>'}).join("")||'<div class="empty">No results found. Try a different search.</div>');
+  view.querySelectorAll("[data-index]").forEach(a=>a.addEventListener("click",async e=>{e.preventDefault();const r=lastResults[Number(a.dataset.index)];if(r?.url)await openPage(r.url)}));
+ }else if(data.mode==="page"){
+  const href=safeUrl(data.url);
+  view.innerHTML='<button class="back" id="back" type="button">← Back to results</button><div class="page"><h2>'+esc(data.title||"Web page")+'</h2><div class="url">'+esc(data.url||"")+(href?' · <a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open original</a>':"")+'</div><article>'+esc(data.text||"No readable text was returned.")+'</article></div>';
+  document.querySelector("#back").addEventListener("click",()=>render({mode:"search",query:"Previous results",results:lastResults}));
+ }else if(data.mode==="screenshot"){
+  view.innerHTML='<div class="page"><h2>'+esc(data.title||"Page screenshot")+'</h2><div class="url">'+esc(data.url||"")+'</div><img class="preview" alt="Screenshot of '+esc(data.title||"webpage")+'" src="data:image/jpeg;base64,'+esc(data.screenshot||"")+'"><p style="font-size:12px;line-height:1.6;color:#e2e8f0">'+esc(data.pageText||"")+'</p></div>';
+ }
+}
+async function search(q){setBusy(true);view.innerHTML='<div class="empty">Searching the web…</div>';try{const r=await call("search_web",{query:q});if(r?.isError)throw new Error(r.content?.[0]?.text||"Search failed");render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Search failed: '+esc(e.message||"Please try again.")+'</div>'}finally{setBusy(false)}}
+async function openPage(url){const href=safeUrl(url);if(!href){view.innerHTML='<div class="empty">Only public HTTP and HTTPS pages can be opened.</div>';return}input.value=href;setBusy(true);view.innerHTML='<div class="empty">Opening '+esc(href)+'…</div>';try{const r=await call("open_page",{url:href});if(r?.isError)throw new Error(r.content?.[0]?.text||"Could not open page");render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Could not open page: '+esc(e.message||"Please try again.")+'</div>'}finally{setBusy(false)}}
 function setBusy(b){go.disabled=b;go.textContent=b?"…":"Go"}
-form.addEventListener("submit",e=>{e.preventDefault();const q=input.value.trim();if(!q)return;let target;try{target=new URL(q.includes("://")?q:"https://"+q);if(q.includes(".")&&!q.includes(" "))return openPage(target.href)}catch{}search(q)});
-</script></body></html>
+form.addEventListener("submit",e=>{e.preventDefault();const q=input.value.trim();if(!q)return;const href=safeUrl(q.includes("://")?q:"https://"+q);if(href&&!q.includes(" "))openPage(href);else search(q)});
+</script>
+</body>
+</html>
