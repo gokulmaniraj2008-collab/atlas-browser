@@ -23,6 +23,13 @@
 .footer{border-top:1px solid #dbe3ef;background:#f8fafc;color:#475569;padding:10px 14px;font-size:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 img.preview{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;background:#f1f5f9;border:1px solid #dbe3ef;border-radius:10px}
 .random-video{padding:13px;margin:0 0 12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc}.random-video strong{display:block;color:#172033;font-size:14px;margin-bottom:8px}.random-video button{background:#c91d2e;color:#fff;border:0;border-radius:9px;padding:10px 14px;font-weight:700;min-height:42px;cursor:pointer}
+
+.browser-toolbar{display:flex;align-items:center;gap:7px;padding:8px 12px;border-bottom:1px solid #dbe3ef;background:#fff}
+.browser-toolbar button{border:1px solid #cbd5e1;background:#f8fafc;color:#172033;border-radius:8px;min-width:36px;min-height:36px;cursor:pointer;font-weight:700}
+.browser-toolbar button:disabled{opacity:.4;cursor:not-allowed}.browser-address{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#475569;padding:0 6px}
+#atlas-cursor{position:fixed;z-index:99999;left:0;top:0;width:27px;height:34px;pointer-events:none;opacity:0;transform:translate(-4px,-4px);transition:left .22s ease-out,top .22s ease-out,opacity .12s ease;filter:drop-shadow(0 2px 2px #0004)}
+#atlas-cursor.visible{opacity:1}#atlas-cursor.clicking{animation:cursor-tap .34s ease-out}@keyframes cursor-tap{0%{scale:1}45%{scale:.78}100%{scale:1}}
+#atlas-cursor svg{display:block;width:100%;height:100%}
 input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #1747b8;outline-offset:2px}
 @media(max-width:420px){body{padding:6px}.top,.body{padding:11px}.brand{font-size:14px}.search button{padding:0 13px;min-width:48px;min-height:44px}.search input{min-height:44px}.page article{font-size:13px}}
 </style>
@@ -34,12 +41,21 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #1747
 <form class="search" id="form"><input id="q" placeholder="Search the web or enter a URL…" autocomplete="off" aria-label="Search the web or enter a URL"><button id="go" type="submit">Go</button></form>
 <div class="hint">Search public websites · Read pages inside ChatGPT</div>
 </header>
+<nav class="browser-toolbar" aria-label="Browser navigation"><button id="browserBack" type="button" aria-label="Back" disabled>←</button><button id="browserForward" type="button" aria-label="Forward" disabled>→</button><button id="browserReload" type="button" aria-label="Reload">↻</button><span class="browser-address" id="browserAddress">New tab · Search or enter a website</span></nav>
 <section class="body" id="view" aria-live="polite"><div class="empty">Search for something to start browsing.</div></section>
 <footer class="footer"><span>Powered by Atlas Browser</span><span>Public web reader</span></footer>
 </main>
+<div id="atlas-cursor" aria-hidden="true"><svg viewBox="0 0 28 36"><path d="M2 2 L2 28 L9 21 L14 33 L19 31 L14 19 L25 18 Z" fill="#1747b8" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>
 <script>
-const view=document.querySelector("#view"),form=document.querySelector("#form"),input=document.querySelector("#q"),go=document.querySelector("#go");
+const view=document.querySelector("#view"),form=document.querySelector("#form"),input=document.querySelector("#q"),go=document.querySelector("#go"),cursor=document.querySelector("#atlas-cursor"),addressLabel=document.querySelector("#browserAddress"),backButton=document.querySelector("#browserBack"),forwardButton=document.querySelector("#browserForward");
+let pageHistory=[],historyIndex=-1;
 let rpcId=0;const pending=new Map();let ready;let lastResults=[];let pendingIntent=null;let randomVideo=null;
+function showCursor(target){if(!target||!cursor)return;const r=target.getBoundingClientRect();cursor.style.left=Math.max(2,Math.min(innerWidth-28,r.left+Math.min(r.width/2,24)))+"px";cursor.style.top=Math.max(2,Math.min(innerHeight-36,r.top+Math.min(r.height/2,20)))+"px";cursor.classList.remove("clicking");cursor.classList.add("visible");void cursor.offsetWidth;cursor.classList.add("clicking");clearTimeout(showCursor.timer);showCursor.timer=setTimeout(()=>cursor.classList.remove("visible"),1100)}
+document.addEventListener("pointerdown",e=>{const target=e.target.closest("button,a,input");if(target)showCursor(target)},true);
+function syncHistory(){backButton.disabled=historyIndex<=0;forwardButton.disabled=historyIndex>=pageHistory.length-1;addressLabel.textContent=historyIndex>=0?pageHistory[historyIndex]:"New tab · Search or enter a website"}
+function rememberPage(url){pageHistory=pageHistory.slice(0,historyIndex+1);pageHistory.push(url);historyIndex=pageHistory.length-1;syncHistory()}
+async function navigateHistory(next){const target=pageHistory[next];if(!target)return;historyIndex=next;syncHistory();await openPage(target,false)}
+backButton.addEventListener("click",()=>navigateHistory(historyIndex-1));forwardButton.addEventListener("click",()=>navigateHistory(historyIndex+1));document.querySelector("#browserReload").addEventListener("click",()=>{if(historyIndex>=0)openPage(pageHistory[historyIndex],false);else input.focus()});
 function notify(method,params){parent.postMessage({jsonrpc:"2.0",method,params},"*")}
 function request(method,params){return new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject});parent.postMessage({jsonrpc:"2.0",id,method,params},"*")})}
 addEventListener("message",e=>{if(e.source!==parent)return;const m=e.data;if(m?.jsonrpc!=="2.0")return;if(typeof m.id==="number"&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result);return}if(m.method==="ui/notifications/host-context-changed")applyTheme(m.params?.hostContext?.theme);if(m.method==="ui/notifications/tool-result"){const d=m.params?.structuredContent;if(d)render(d)}});
@@ -65,7 +81,7 @@ function render(data){
  }
 }
 async function search(q){setBusy(true);view.innerHTML='<div class="empty">Searching the web…</div>';try{const r=await call("search_web",{query:q});if(r?.isError)throw new Error(r.content?.[0]?.text||"Search failed");render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Search failed: '+esc(e.message||"Please try again.")+'</div>'}finally{setBusy(false)}}
-async function openPage(url){const href=safeUrl(url);if(!href){view.innerHTML='<div class="empty">Only public HTTP and HTTPS pages can be opened.</div>';return}input.value=href;setBusy(true);view.innerHTML='<div class="empty">Opening '+esc(href)+'…</div>';try{const r=await call("open_page",{url:href});if(r?.isError)throw new Error(r.content?.[0]?.text||"Could not open page");render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Could not open page: '+esc(e.message||"Please try again.")+'</div>'}finally{setBusy(false)}}
+async function openPage(url,addHistory=true){const href=safeUrl(url);if(!href){view.innerHTML='<div class="empty">Only public HTTP and HTTPS pages can be opened.</div>';return}input.value=href;setBusy(true);view.innerHTML='<div class="empty">Opening '+esc(href)+'…</div>';try{const r=await call("open_page",{url:href});if(r?.isError)throw new Error(r.content?.[0]?.text||"Could not open page");render(r.structuredContent);if(addHistory)rememberPage(href);else syncHistory()}catch(e){view.innerHTML='<div class="empty">Could not open page: '+esc(e.message||"Please try again.")+'</div>'}finally{setBusy(false)}}
 function setBusy(b){go.disabled=b;go.textContent=b?"…":"Go"}
 form.addEventListener("submit",e=>{e.preventDefault();const q=input.value.trim();if(!q)return;if(/^(open\s+)?youtube\b.*\b(play|song|music)\b/i.test(q)||/\bplay\b.*\b(tamil\s+)?song\b/i.test(q)){pendingIntent="youtube-play";search("Tamil songs official music videos site:youtube.com");return}pendingIntent=null;const explicitUrl=/^https?:\/\//i.test(q);const bareDomain=/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(q);if(explicitUrl||bareDomain){const href=safeUrl(explicitUrl?q:"https://"+q);if(href){openPage(href);return}}search(q)});
 </script>
