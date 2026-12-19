@@ -3,61 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light">
 <title>Atlas Browser</title>
 <style>
-:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark}
-*{box-sizing:border-box}
-html,body{margin:0;min-width:0;background:transparent;color:#f8fafc}
-body{padding:10px;color:#f8fafc!important}
-button,input{font:inherit}
-.shell{width:100%;max-width:100%;overflow:hidden;border:1px solid #475569;background:#111827;color:#f8fafc;border-radius:18px;box-shadow:0 8px 28px #0005}
-.top{padding:14px;border-bottom:1px solid #334155;background:#172033}
-.brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:15px;margin-bottom:12px;color:#f8fafc}
-.mark{width:28px;height:28px;flex:0 0 28px;border-radius:9px;background:#365cff;color:white;display:grid;place-items:center}
-.beta{font-size:10px;color:#a5b4fc;font-weight:600}
-.search{display:flex;gap:8px;min-width:0}
-.search input{min-width:0;width:100%;flex:1;border:1px solid #64748b;border-radius:11px;padding:12px;background:#0b1220!important;color:#f8fafc!important;font-size:14px;outline:none}
-.search input::placeholder{color:#94a3b8}
-.search input:focus{border-color:#7c9cff;box-shadow:0 0 0 2px #365cff44}
-.search button,.open{border:0;border-radius:10px;background:#365cff;color:#fff;padding:0 17px;font-weight:700;cursor:pointer;min-height:42px}
-.search button:disabled{opacity:.6;cursor:wait}
-.hint{font-size:11px;color:#cbd5e1;margin:9px 2px 0}
-.body{padding:14px;min-height:170px;background:#111827;color:#f8fafc}
-.status{font-size:12px;color:#cbd5e1;margin-bottom:10px;overflow-wrap:anywhere}
-.result{padding:12px 0;border-bottom:1px solid #334155}
-.result a{color:#93b4ff;font-weight:700;text-decoration:none;font-size:14px;overflow-wrap:anywhere}
-.result a:focus,.result a:hover{text-decoration:underline}
-.result p{font-size:12px;line-height:1.55;color:#d1d5db;margin:6px 0 0;overflow-wrap:anywhere}
-.result .domain{font-size:11px;color:#94a3b8}
-.page h2{font-size:18px;line-height:1.35;margin:0 0 8px;color:#fff;overflow-wrap:anywhere}
-.page .url{font-size:11px;color:#cbd5e1;overflow-wrap:anywhere;margin-bottom:14px;line-height:1.6}
-.page .url a{color:#a5bfff}
-.page article{font-size:14px;line-height:1.75;color:#f1f5f9;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto}
-.empty{padding:30px 8px;text-align:center;color:#cbd5e1;font-size:13px;line-height:1.6}
-.back{border:1px solid #64748b;background:#1e293b;color:#f8fafc;padding:8px 11px;border-radius:9px;margin:0 0 13px;cursor:pointer}
-.footer{border-top:1px solid #334155;background:#172033;color:#cbd5e1;padding:10px 14px;font-size:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-img.preview{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;background:#0b1220;border:1px solid #475569;border-radius:10px}
-@media(max-width:420px){body{padding:6px}.top,.body{padding:11px}.brand{font-size:14px}.search button{padding:0 13px}.page article{font-size:13px}}
-
-:root{--atlas-surface:#111827;--atlas-header:#172033;--atlas-input:#0b1220;--atlas-text:#f8fafc;--atlas-muted:#cbd5e1;--atlas-link:#93b4ff;--atlas-border:#334155;--atlas-focus:#a5bfff;--atlas-button:#365cff;--atlas-button-text:#fff;color-scheme:dark}
-:root[data-theme="light"]{--atlas-surface:#fff;--atlas-header:#f1f5f9;--atlas-input:#fff;--atlas-text:#172033;--atlas-muted:#475569;--atlas-link:#1747b8;--atlas-border:#cbd5e1;--atlas-focus:#1747b8;--atlas-button:#2448c7;--atlas-button-text:#fff;color-scheme:light}
-html,body{color:var(--atlas-text)}
-body{color:var(--atlas-text)!important}
-.shell{background:var(--atlas-surface);color:var(--atlas-text);border-color:var(--atlas-border)}
-.top,.footer{background:var(--atlas-header);border-color:var(--atlas-border);color:var(--atlas-muted)}
-.brand,.page h2{color:var(--atlas-text)}
-.search input{background:var(--atlas-input)!important;color:var(--atlas-text)!important;border-color:var(--atlas-border)}
-.search input::placeholder{color:var(--atlas-muted)}
-.search input:focus{border-color:var(--atlas-focus);box-shadow:0 0 0 2px color-mix(in srgb,var(--atlas-focus) 35%,transparent)}
-.search button,.open{background:var(--atlas-button);color:var(--atlas-button-text)}
-.hint,.status,.result p,.result .domain,.page .url,.page article,.empty,.footer{color:var(--atlas-muted)}
-.body{background:var(--atlas-surface);color:var(--atlas-text)}
-.result{border-color:var(--atlas-border)}
-.result a,.page .url a{color:var(--atlas-link)}
-.back{background:var(--atlas-header);color:var(--atlas-text);border-color:var(--atlas-border)}
-input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--atlas-focus);outline-offset:2px}
-@media(max-width:420px){.search{gap:7px}.search button{min-width:48px;min-height:44px;padding:0 12px}.search input{min-height:44px}}
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:light;background:#fff;color:#172033}
+*{box-sizing:border-box}html,body{margin:0;min-width:0;background:#fff;color:#172033}body{padding:10px}button,input{font:inherit}
+.shell{width:100%;max-width:100%;overflow:hidden;border:1px solid #dbe3ef;background:#fff;color:#172033;border-radius:18px;box-shadow:0 8px 28px #0f172a12}
+.top{padding:14px;border-bottom:1px solid #dbe3ef;background:#f8fafc}.brand{display:flex;align-items:center;gap:9px;font-weight:750;font-size:15px;margin-bottom:12px;color:#172033}
+.mark{width:28px;height:28px;flex:0 0 28px;border-radius:9px;background:#2454d6;color:white;display:grid;place-items:center}.beta{font-size:10px;color:#2454d6;font-weight:700}
+.search{display:flex;gap:8px;min-width:0}.search input{min-width:0;width:100%;flex:1;border:1px solid #94a3b8;border-radius:11px;padding:12px;background:#fff;color:#172033;font-size:14px;outline:none}
+.search input::placeholder{color:#526176;opacity:1}.search input:focus{border-color:#1747b8;box-shadow:0 0 0 3px #1747b833}
+.search button,.open{border:0;border-radius:10px;background:#2448c7;color:#fff;padding:0 17px;font-weight:700;cursor:pointer;min-height:42px}.search button:disabled{opacity:.6;cursor:wait}
+.hint{font-size:11px;color:#475569;margin:9px 2px 0}.body{padding:14px;min-height:170px;background:#fff;color:#172033}.status{font-size:12px;color:#475569;margin-bottom:10px;overflow-wrap:anywhere}
+.result{padding:12px 0;border-bottom:1px solid #e2e8f0}.result a{color:#1747b8;font-weight:700;text-decoration:none;font-size:14px;overflow-wrap:anywhere}.result a:focus,.result a:hover{text-decoration:underline}
+.result p{font-size:12px;line-height:1.55;color:#334155;margin:6px 0 0;overflow-wrap:anywhere}.result .domain{font-size:11px;color:#526176}
+.page h2{font-size:18px;line-height:1.35;margin:0 0 8px;color:#172033;overflow-wrap:anywhere}.page .url{font-size:11px;color:#475569;overflow-wrap:anywhere;margin-bottom:14px;line-height:1.6}.page .url a{color:#1747b8}
+.page article{font-size:14px;line-height:1.75;color:#263449;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto}.empty{padding:30px 8px;text-align:center;color:#475569;font-size:13px;line-height:1.6}
+.back{border:1px solid #94a3b8;background:#f8fafc;color:#172033;padding:8px 11px;border-radius:9px;margin:0 0 13px;cursor:pointer}
+.footer{border-top:1px solid #dbe3ef;background:#f8fafc;color:#475569;padding:10px 14px;font-size:10px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+img.preview{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;background:#f1f5f9;border:1px solid #dbe3ef;border-radius:10px}
+.random-video{padding:13px;margin:0 0 12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc}.random-video strong{display:block;color:#172033;font-size:14px;margin-bottom:8px}.random-video button{background:#c91d2e;color:#fff;border:0;border-radius:9px;padding:10px 14px;font-weight:700;min-height:42px;cursor:pointer}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #1747b8;outline-offset:2px}
+@media(max-width:420px){body{padding:6px}.top,.body{padding:11px}.brand{font-size:14px}.search button{padding:0 13px;min-width:48px;min-height:44px}.search input{min-height:44px}.page article{font-size:13px}}
 </style>
 </head>
 <body>
@@ -72,11 +39,11 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(-
 </main>
 <script>
 const view=document.querySelector("#view"),form=document.querySelector("#form"),input=document.querySelector("#q"),go=document.querySelector("#go");
-let rpcId=0;const pending=new Map();let ready;let lastResults=[];
+let rpcId=0;const pending=new Map();let ready;let lastResults=[];let pendingIntent=null;let randomVideo=null;
 function notify(method,params){parent.postMessage({jsonrpc:"2.0",method,params},"*")}
 function request(method,params){return new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject});parent.postMessage({jsonrpc:"2.0",id,method,params},"*")})}
 addEventListener("message",e=>{if(e.source!==parent)return;const m=e.data;if(m?.jsonrpc!=="2.0")return;if(typeof m.id==="number"&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result);return}if(m.method==="ui/notifications/host-context-changed")applyTheme(m.params?.hostContext?.theme);if(m.method==="ui/notifications/tool-result"){const d=m.params?.structuredContent;if(d)render(d)}});
-function applyTheme(theme){if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme;}
+function applyTheme(){document.documentElement.dataset.theme="light";document.documentElement.style.colorScheme="light";}
 ready=request("ui/initialize",{appInfo:{name:"atlas-browser",version:"0.2.0"},appCapabilities:{},protocolVersion:"2026-01-26"}).then(result=>{applyTheme(result?.hostContext?.theme);notify("ui/notifications/initialized",{});document.documentElement.dataset.hostReady="true";});
 async function call(name,args){await ready;return request("tools/call",{name,arguments:args})}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -85,8 +52,10 @@ function render(data){
  if(!data)return;
  if(data.mode==="search"){
   lastResults=Array.isArray(data.results)?data.results:[];
-  view.innerHTML='<div class="status">Search results for <b>'+esc(data.query)+'</b> · '+lastResults.length+' results</div>'+ (lastResults.map((r,i)=>{const href=safeUrl(r.url);return '<div class="result"><a href="#" data-index="'+i+'">'+esc(r.title||r.url||"Untitled result")+'</a><p>'+esc(r.snippet||"No description available.")+'</p><p class="domain">'+esc(href?new URL(href).hostname:"")+'</p></div>'}).join("")||'<div class="empty">No results found. Try a different search.</div>');
-  view.querySelectorAll("[data-index]").forEach(a=>a.addEventListener("click",async e=>{e.preventDefault();const r=lastResults[Number(a.dataset.index)];if(r?.url)await openPage(r.url)}));
+  const videoResults=lastResults.filter(r=>/youtube\.com|youtu\.be/i.test(r.url||""));randomVideo=pendingIntent==="youtube-play"&&videoResults.length?videoResults[Math.floor(Math.random()*videoResults.length)]:null;
+  view.innerHTML=(randomVideo?'<div class="random-video"><strong>Random Tamil song selected: '+esc(randomVideo.title)+'</strong><button id="playRandom" type="button">Open and play on YouTube</button></div>':"")+'<div class="status">Search results for <b>'+esc(data.query)+'</b> · '+lastResults.length+' results</div>'+ (lastResults.map((r,i)=>{const href=safeUrl(r.url);return '<div class="result"><a href="#" data-index="'+i+'">'+esc(r.title||r.url||"Untitled result")+'</a><p>'+esc(r.snippet||"No description available.")+'</p><p class="domain">'+esc(href?new URL(href).hostname:"")+'</p></div>'}).join("")||'<div class="empty">No results found. Try a different search.</div>');
+  view.querySelectorAll("[data-index]").forEach(a=>a.addEventListener("click",async e=>{e.preventDefault();const r=lastResults[Number(a.dataset.index)];if(r?.url){if(/youtube\.com|youtu\.be/i.test(r.url)){window.open(r.url,"_blank","noopener,noreferrer");}else await openPage(r.url)}}));
+  const play=document.querySelector("#playRandom");if(play&&randomVideo)play.addEventListener("click",()=>window.open(randomVideo.url,"_blank","noopener,noreferrer"));
  }else if(data.mode==="page"){
   const href=safeUrl(data.url);
   view.innerHTML='<button class="back" id="back" type="button">← Back to results</button><div class="page"><h2>'+esc(data.title||"Web page")+'</h2><div class="url">'+esc(data.url||"")+(href?' · <a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Open original</a>':"")+'</div><article>'+esc(data.text||"No readable text was returned.")+'</article></div>';
@@ -98,7 +67,7 @@ function render(data){
 async function search(q){setBusy(true);view.innerHTML='<div class="empty">Searching the web…</div>';try{const r=await call("search_web",{query:q});if(r?.isError)throw new Error(r.content?.[0]?.text||"Search failed");render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Search failed: '+esc(e.message||"Please try again.")+'</div>'}finally{setBusy(false)}}
 async function openPage(url){const href=safeUrl(url);if(!href){view.innerHTML='<div class="empty">Only public HTTP and HTTPS pages can be opened.</div>';return}input.value=href;setBusy(true);view.innerHTML='<div class="empty">Opening '+esc(href)+'…</div>';try{const r=await call("open_page",{url:href});if(r?.isError)throw new Error(r.content?.[0]?.text||"Could not open page");render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Could not open page: '+esc(e.message||"Please try again.")+'</div>'}finally{setBusy(false)}}
 function setBusy(b){go.disabled=b;go.textContent=b?"…":"Go"}
-form.addEventListener("submit",e=>{e.preventDefault();const q=input.value.trim();if(!q)return;const explicitUrl=/^https?:\/\//i.test(q);const bareDomain=/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(q);if(explicitUrl||bareDomain){const href=safeUrl(explicitUrl?q:"https://"+q);if(href){openPage(href);return}}search(q)});
+form.addEventListener("submit",e=>{e.preventDefault();const q=input.value.trim();if(!q)return;if(/^(open\s+)?youtube\b.*\b(play|song|music)\b/i.test(q)||/\bplay\b.*\b(tamil\s+)?song\b/i.test(q)){pendingIntent="youtube-play";search("Tamil songs official music videos site:youtube.com");return}pendingIntent=null;const explicitUrl=/^https?:\/\//i.test(q);const bareDomain=/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(q);if(explicitUrl||bareDomain){const href=safeUrl(explicitUrl?q:"https://"+q);if(href){openPage(href);return}}search(q)});
 </script>
 </body>
 </html>
