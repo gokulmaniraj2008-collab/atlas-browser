@@ -9,11 +9,6 @@ const MAX_CONCURRENT_BROWSERS = 2;
 const RATE_WINDOW_MS = 60_000;
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
 let activeBrowsers = 0;
-const MAX_REQUESTS_PER_MINUTE = 8;
-const MAX_CONCURRENT_BROWSERS = 2;
-const RATE_WINDOW_MS = 60_000;
-const rateBuckets = new Map<string, { startedAt: number; count: number }>();
-let activeBrowsers = 0;
 
 type Address = { address: string; family: number };
 
