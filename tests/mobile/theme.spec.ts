@@ -1,4 +1,31 @@
 import {captureScreenshot} from "./screenshots";
 import {test,expect} from "@playwright/test";
-function rgb(v:string){const m=v.match(/[\\d.]+/g)?.map(Number)??[];return[m[0]??0,m[1]??0,m[2]??0];}function lum(v:string){const c=rgb(v).map(n=>{n/=255;return n<=.04045?n/12.92:Math.pow((n+.055)/1.055,2.4);});return .2126*c[0]+.7152*c[1]+.0722*c[2];}function ratio(a:string,b:string){const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
-for(const theme of ["light","dark"] as const){test("@screenshots "+theme+" theme passes WCAG contrast and focus checks",async({page})=>{await page.setViewportSize({width:393,height:852});await page.goto("http://127.0.0.1:4173/?theme="+theme);const f=page.frameLocator("#atlas");await expect(f.locator("html")).toHaveAttribute("data-host-ready","true");await f.locator("#q").fill("agriculture");await f.locator("#go").click();await expect(f.getByText("Agriculture journal — MDPI")).toBeVisible();const m=await f.locator(".result a").first().evaluate(el=>{const root=getComputedStyle(document.querySelector(".shell")!),link=getComputedStyle(el),text=getComputedStyle(document.querySelector(".result p")!),button=getComputedStyle(document.querySelector("#go")!),input=getComputedStyle(document.querySelector("#q")!);return{background:root.backgroundColor,link:link.color,text:text.color,buttonBg:button.backgroundColor,buttonText:button.color,inputBg:input.backgroundColor,inputText:input.color,placeholder:getComputedStyle(document.querySelector("#q"),"::placeholder").color,theme:document.documentElement.dataset.theme};});expect(m.theme).toBe(theme);expect(ratio(m.link,m.background)).toBeGreaterThanOrEqual(4.5);expect(ratio(m.text,m.background)).toBeGreaterThanOrEqual(4.5);expect(ratio(m.buttonText,m.buttonBg)).toBeGreaterThanOrEqual(4.5);expect(ratio(m.inputText,m.inputBg)).toBeGreaterThanOrEqual(4.5);expect(ratio(m.placeholder,m.inputBg)).toBeGreaterThanOrEqual(4.5);await f.locator("#q").focus();const focus=await f.locator("#q").evaluate(el=>({outline:getComputedStyle(el).outlineStyle,width:getComputedStyle(el).outlineWidth,shadow:getComputedStyle(el).boxShadow}));expect(focus.outline==="none"&&focus.shadow==="none").toBeFalsy();await captureScreenshot(page,"test-results/screenshots/theme-"+theme+"-393x852.png");});}
+function rgb(value:string){const m=value.match(/\d+(?:\.\d+)?/g)?.map(Number)??[];return[m[0]??0,m[1]??0,m[2]??0];}
+function luminance(value:string){const channels=rgb(value).map(n=>{n/=255;return n<=0.04045?n/12.92:Math.pow((n+0.055)/1.055,2.4);});return 0.2126*channels[0]+0.7152*channels[1]+0.0722*channels[2];}
+function contrast(a:string,b:string){const x=luminance(a),y=luminance(b);return(Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);}
+for(const theme of ["light","dark"] as const){
+ test("@screenshots "+theme+" theme passes WCAG contrast and focus checks",async({page})=>{
+  test.info().annotations.push({type:"viewport",description:"393x852"},{type:"expected",description:"Normal text, links, buttons, input text and placeholder meet 4.5:1; keyboard focus is visible."});
+  await page.setViewportSize({width:393,height:852});
+  await page.goto("http://127.0.0.1:4173/?theme="+theme);
+  const frame=page.frameLocator("#atlas");
+  await expect(frame.locator("html")).toHaveAttribute("data-host-ready","true");
+  await frame.locator("#q").fill("agriculture");
+  await frame.locator("#go").click();
+  await expect(frame.getByText("Agriculture journal — MDPI")).toBeVisible();
+  const metrics=await frame.locator(".result a").first().evaluate(el=>{
+   const shell=getComputedStyle(document.querySelector(".shell")!),link=getComputedStyle(el),text=getComputedStyle(document.querySelector(".result p")!),button=getComputedStyle(document.querySelector("#go")!),input=getComputedStyle(document.querySelector("#q")!);
+   return{background:shell.backgroundColor,link:link.color,text:text.color,buttonBackground:button.backgroundColor,buttonText:button.color,inputBackground:input.backgroundColor,inputText:input.color,placeholder:getComputedStyle(document.querySelector("#q"),"::placeholder").color,theme:document.documentElement.dataset.theme};
+  });
+  expect(metrics.theme).toBe(theme);
+  expect(contrast(metrics.link,metrics.background),"link contrast").toBeGreaterThanOrEqual(4.5);
+  expect(contrast(metrics.text,metrics.background),"body text contrast").toBeGreaterThanOrEqual(4.5);
+  expect(contrast(metrics.buttonText,metrics.buttonBackground),"button contrast").toBeGreaterThanOrEqual(4.5);
+  expect(contrast(metrics.inputText,metrics.inputBackground),"input text contrast").toBeGreaterThanOrEqual(4.5);
+  expect(contrast(metrics.placeholder,metrics.inputBackground),"placeholder contrast").toBeGreaterThanOrEqual(4.5);
+  await frame.locator("#q").focus();
+  const focus=await frame.locator("#q").evaluate(el=>({outline:getComputedStyle(el).outlineStyle,width:getComputedStyle(el).outlineWidth,shadow:getComputedStyle(el).boxShadow}));
+  expect(focus.outline==="none"&&focus.shadow==="none","input focus indicator must be visible").toBeFalsy();
+  await captureScreenshot(page,"test-results/screenshots/theme-"+theme+"-393x852.png");
+ });
+}
