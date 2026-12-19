@@ -3,7 +3,7 @@ import { lookup } from "node:dns/promises";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 
 const NAVIGATION_TIMEOUT_MS = 20_000;
-const MAX_SCREENSHOT_BYTES = 1_500_000;
+const MAX_SCREENSHOT_BYTES = 1_500_000;\nconst MAX_REQUESTS_PER_MINUTE = 8;\nconst MAX_CONCURRENT_BROWSERS = 2;\nconst RATE_WINDOW_MS = 60_000;\nconst rateBuckets = new Map<string, { startedAt: number; count: number }>();\nlet activeBrowsers = 0;
 
 type Address = { address: string; family: number };
 
@@ -75,7 +75,7 @@ export async function capturePage(page: Page, rawUrl: string) {
   return { url: finalUrl.href, title, screenshot: image.toString("base64"), pageText };
 }
 
-export async function getRemoteScreenshot(rawUrl: string) {
+export async function getRemoteScreenshot(rawUrl: string, clientKey = "anonymous") {
   const endpoint = process.env.BROWSER_WS_ENDPOINT;
   if (!endpoint) throw new Error("Browser screenshots are not configured. Set BROWSER_WS_ENDPOINT to a trusted Playwright Chromium CDP endpoint.");
   let ws: URL;
