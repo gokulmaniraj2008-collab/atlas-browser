@@ -56,3 +56,26 @@ The Vercel project uses the Other framework preset so `/api/mcp` is deployed as 
 3. Isolated persistent sessions and tabs using a dedicated state store and browser service.
 4. Multi-step AI-controlled browsing and Android host testing.
 5. Hardened network-level egress restrictions and operational rate limits before broader public release.
+
+## M6 mobile quality assurance
+
+The repository includes a Playwright Test suite that runs Chromium against the **actual** `public/atlas-widget.html` inside a small MCP Apps host test harness. The harness implements the widget's JSON-RPC initialization and tool-call bridge; it is not a replacement widget or a static HTML test.
+
+Run locally with Node.js 22:
+
+```bash
+npm install
+npx playwright install chromium
+npm run build
+npm run test:mobile
+npm run test:mobile:report
+npm run test:mobile:screenshots
+```
+
+The responsive suite covers 393×852, 360×800, 375×812, 412×915, 768×1024 and 1280×800. It checks the real widget iframe for horizontal overflow and usable search controls and saves screenshots under `test-results/screenshots/`. Other tests cover search-result selection, page rendering/navigation, keyboard focus, simulated error recovery, light/dark theme contrast (WCAG 2.2 AA normal-text target 4.5:1), and a live Chromium navigation to the MDPI Agriculture journal page.
+
+The JSON execution report is written to `test-results/report.json`. The optional remote-provider test runs only when `BROWSER_WS_ENDPOINT` is present in the environment; without it, remote-provider verification is explicitly reported as NOT TESTED. GitHub Actions installs Chromium, runs the build and suite, and uploads reports/screenshots even on failure.
+
+**Scope boundary:** Playwright mobile emulation verifies responsive layout and touch-capable browser behavior; it does not prove rendering inside the native ChatGPT Android host. That requires a separate test on a physical Android device with the ChatGPT app and the connected MCP App.
+
+The widget now accepts the MCP host's `hostContext.theme` during `ui/initialize` and subsequent `ui/notifications/host-context-changed` notifications, with scoped theme variables and visible keyboard focus styling.
