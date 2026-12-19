@@ -1,0 +1,50 @@
+name: Atlas Browser M6 Mobile QA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-m6-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: TypeScript build
+        run: npm run build
+      - name: Mobile browser tests
+        run: npm run test:mobile
+        env:
+          CI: true
+          BROWSER_WS_ENDPOINT: ${{ secrets.BROWSER_WS_ENDPOINT }}
+      - name: Upload reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-m6-mobile-qa-${{ github.run_number }}
+          path: |
+            test-results/report.json
+            test-results/screenshots/
+            test-results/playwright/
+          if-no-files-found: warn
+          retention-days: 14
