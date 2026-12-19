@@ -7,10 +7,11 @@ Atlas Browser is an experimental ChatGPT App built with the Model Context Protoc
 - `search_web`: searches the public web through Tavily when configured, with public search fallbacks.
 - `open_page`: fetches and extracts readable text from a public HTTP/HTTPS page. It does not execute page JavaScript.
 - `get_screenshot`: opens a public URL in an isolated Chromium context through a configured remote Playwright-compatible CDP endpoint, then returns a JPEG screenshot and page-text preview. This is real browser rendering, not an HTTP-fetch substitute.
-- The in-chat widget uses a light theme only and can render search results, extracted page text, and screenshot previews.
+- The in-chat widget uses a light theme only and includes browser-style Back, Forward and Reload controls, an address/search bar, extracted page reading, and screenshot previews.
+- An animated cursor indicator visibly moves to controls when they are clicked or tapped; this is interaction feedback inside the Atlas widget, not a remote-page automation agent.
 - Natural-language YouTube requests such as “open YouTube and play a random Tamil song” become a YouTube-focused search; Atlas selects a matching result and hands playback off when the user taps the YouTube action.
 
-Existing search and text-reader behavior is preserved. Browser automation currently covers one isolated, one-shot screenshot capture per call; persistent sessions, tabs, clicking, typing, scrolling and authenticated browsing are not implemented.
+Existing search and text-reader behavior is preserved. Browser automation currently covers one isolated, one-shot screenshot capture per call; persistent remote sessions, remote-page clicking, typing, scrolling and authenticated browsing are not implemented. The in-widget cursor only visualizes interaction with Atlas's own controls.
 
 ## Stack
 
@@ -53,8 +54,8 @@ The Vercel project uses the Other framework preset so `/api/mcp` is deployed as 
 ## Roadmap
 
 1. Real browser rendering and screenshots (implemented; requires remote endpoint configuration).
-2. Browser actions (click, type, scroll and navigation) with user confirmation for consequential actions.
-3. Isolated persistent sessions and tabs using a dedicated state store and browser service.
+2. Persistent remote browser sessions with click, type, scroll and navigation actions.
+3. Isolated persistent tabs and sessions using a dedicated state store and browser service.
 4. Multi-step AI-controlled browsing and Android host testing.
 5. Hardened network-level egress restrictions and operational rate limits before broader public release.
 
