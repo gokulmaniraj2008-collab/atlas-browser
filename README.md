@@ -42,3 +42,6 @@ Deploy the MCP endpoint to a public HTTPS host, then add its `/mcp` URL as a cus
 ## Security note
 
 Never use this prototype to submit passwords, payment details, or sensitive information to websites. It is a text extraction reader, not a full browser.
+
+
+Deployment note: Vercel project uses the Other framework preset so `/api/mcp` is deployed as a serverless function.
