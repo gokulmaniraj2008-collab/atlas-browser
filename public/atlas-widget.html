@@ -98,7 +98,7 @@ function render(data){
 async function search(q){setBusy(true);view.innerHTML='<div class="empty">Searching the web…</div>';try{const r=await call("search_web",{query:q});if(r?.isError)throw new Error(r.content?.[0]?.text||"Search failed");render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Search failed: '+esc(e.message||"Please try again.")+'</div>'}finally{setBusy(false)}}
 async function openPage(url){const href=safeUrl(url);if(!href){view.innerHTML='<div class="empty">Only public HTTP and HTTPS pages can be opened.</div>';return}input.value=href;setBusy(true);view.innerHTML='<div class="empty">Opening '+esc(href)+'…</div>';try{const r=await call("open_page",{url:href});if(r?.isError)throw new Error(r.content?.[0]?.text||"Could not open page");render(r.structuredContent)}catch(e){view.innerHTML='<div class="empty">Could not open page: '+esc(e.message||"Please try again.")+'</div>'}finally{setBusy(false)}}
 function setBusy(b){go.disabled=b;go.textContent=b?"…":"Go"}
-form.addEventListener("submit",e=>{e.preventDefault();const q=input.value.trim();if(!q)return;const explicitUrl=/^https?:\\/\\//i.test(q);const bareDomain=/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}(?::\\d+)?(?:[/?#].*)?$/i.test(q);if(explicitUrl||bareDomain){const href=safeUrl(explicitUrl?q:"https://"+q);if(href){openPage(href);return}}search(q)});
+form.addEventListener("submit",e=>{e.preventDefault();const q=input.value.trim();if(!q)return;const explicitUrl=/^https?:\/\//i.test(q);const bareDomain=/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(q);if(explicitUrl||bareDomain){const href=safeUrl(explicitUrl?q:"https://"+q);if(href){openPage(href);return}}search(q)});
 </script>
 </body>
 </html>
