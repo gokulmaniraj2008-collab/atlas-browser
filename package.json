@@ -1,1 +1,37 @@
+{
+  "name": "atlas-browser-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vercel dev",
+    "start": "npm run start:session-manager",
+    "start:session-manager": "node session-manager/server.mjs",
+    "build": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "npm run test:security && npm run test:manager && playwright test --config=playwright.widget.config.ts",
+    "test:security": "node --import tsx --test tests/security.test.ts",
+    "test:manager": "node --test tests/session-manager.test.mjs",
+    "test:mobile": "playwright test",
+    "test:mobile:report": "node --input-type=module -e \"import fs from 'node:fs'; const r=JSON.parse(fs.readFileSync('test-results/report.json','utf8')); console.log(JSON.stringify(r,null,2))\"",
+    "test:mobile:screenshots": "playwright test --grep @screenshots"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.20.2",
+    "playwright-core": "^1.66.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.15.0",
+    "@vercel/node": "^5.3.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "@playwright/test": "^1.66.1"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
 
