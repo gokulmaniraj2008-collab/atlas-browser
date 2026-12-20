@@ -75,7 +75,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!url || !key) return send(res, 503, { error: "Login is not configured. Add SUPABASE_URL and SUPABASE_ANON_KEY to Vercel." });
     try { if (new URL(url).protocol !== "https:") return send(res, 503, { error: "SUPABASE_URL must use HTTPS." }); }
     catch { return send(res, 503, { error: "SUPABASE_URL must be a valid HTTPS URL." }); }
-    return send(res, 200, { url: url.replace(/\\/$/, ""), anonKey: key });
+    return send(res, 200, { url: url.replace(/\/$/, ""), anonKey: key });
   }
   if (operation === "health") {
     try {
