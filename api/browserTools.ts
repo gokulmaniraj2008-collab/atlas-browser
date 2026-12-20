@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
-import type { BrowserPrincipal, BrowserProvider } from "./provider-contract.js";
+import type { BrowserPrincipal, BrowserProviderId, BrowserProviderRegistry } from "./provider-contract.js";
+import { BrowserOrchestrator } from "./browserOrchestrator.js";
 import { z } from "zod";
 
 const RESOURCE_URI = "ui://atlas/browser-v1.html";
 const sessionFields = {
   sessionId: z.string().uuid(),
+  provider: z.enum(["local", "cloud"]).optional(),
 };
 const sensitiveFlag = z.boolean().optional().default(false).describe("Set true only after the user explicitly confirms the sensitive action in this conversation.");
 
@@ -43,14 +45,15 @@ function register(s: any, name: string, title: string, description: string, inpu
   });
 }
 
-export function registerBrowserTools(s: any, clientKey: string, provider: BrowserProvider) {
+export function registerBrowserTools(s: any, clientKey: string, registry: BrowserProviderRegistry, defaultProvider: BrowserProviderId = "cloud") {
+  const orchestrator = new BrowserOrchestrator(registry, defaultProvider);
   const principal = (): BrowserPrincipal => ({ userId: clientKey, requestId: randomUUID() });
   const unwrap = <T,>(value: { ok: boolean; result?: T; error?: { message: string } }): T => {
     if (!value.ok || value.result === undefined) throw new Error(value.error?.message || "Browser provider action failed.");
     return value.result;
   };
   const act = async (args: any, action: string, payload: Record<string, unknown> = {}): Promise<any> =>
-    unwrap(await provider.execute(principal(), args.sessionId, undefined, {
+    unwrap(await orchestrator.execute(principal(), args.sessionId, {
       name: action,
       args: payload,
       ...(payload.confirmedSensitiveAction === true
@@ -60,8 +63,9 @@ export function registerBrowserTools(s: any, clientKey: string, provider: Browse
 
   register(s, "browser_launch", "Launch browser", "Create an isolated Chromium session. The session access credential is stored encrypted on the server and is never returned to the MCP client.", {
     url: z.string().url().optional(),
-  }, async ({ url }) => {
-    const data = unwrap(await provider.createSession(principal(), { startUrl: url }));
+    provider: z.enum(["local", "cloud"]).optional(),
+  }, async ({ url, provider: providerId }) => {
+    const data = unwrap(await orchestrator.createSession(principal(), { startUrl: url }, providerId));
     return result(data, url ? `Browser launched and navigated to ${url}.` : "Browser launched. Use browser_navigate to open a public webpage.");
   });
 
@@ -145,7 +149,7 @@ export function registerBrowserTools(s: any, clientKey: string, provider: Browse
   }, async (args) => result(await act(args, "closeTab", { tabId: args.tabId }), "Closed the selected browser tab."));
 
   register(s, "browser_close", "Close browser", "Close the remote Chromium browser session immediately and release its Chromium resources. This action cannot be undone.", sessionFields, async (args) => {
-    const data = unwrap(await provider.closeSession(principal(), args.sessionId));
+    const data = unwrap(await orchestrator.closeSession(principal(), args.sessionId, args.provider));
     return result(data, "Browser session closed and resources released.");
   });
 
