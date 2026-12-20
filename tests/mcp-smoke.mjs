@@ -65,7 +65,6 @@ try {
   await call("browser_hover", { ...session, selector: "#hover-target" });
   await call("browser_click", { ...session, selector: "#click-button" });
   await call("browser_press", { ...session, selector: "#text-field", key: "Escape" });
-  await call("browser_scroll", { ...session, deltaY: 120 });
   await call("browser_wait", { ...session, selector: "#click-result", state: "visible", timeoutMs: 5000 });
   console.log("Click, type, fill, dropdown, hover, keyboard, scroll and wait verified.");
 
@@ -79,6 +78,7 @@ try {
   const mobileViewport = await call("browser_set_viewport", { ...session, width: 390, height: 844 });
   assert.deepEqual(mobileViewport.structuredContent?.viewport, { width: 390, height: 844 });
   await call("browser_set_viewport", { ...session, width: 1280, height: 800 });
+  await call("browser_scroll", { ...session, deltaY: 120 });
   console.log("Viewport, full-page and element screenshots plus mobile viewport verified.");
 
   state = (await call("browser_get_state", session)).structuredContent;
