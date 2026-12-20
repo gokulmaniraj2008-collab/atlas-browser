@@ -2,6 +2,12 @@
 
 Atlas Browser is an experimental MCP browser app with a mobile-responsive reader and a live Chromium control path. Vercel hosts the MCP gateway; a persistent Node.js session manager on Render launches and owns local Chromium sessions using `playwright-core` and the bundled `@sparticuz/chromium` runtime. **Browserless is not required.**
 
+## Standalone browser website
+
+The repository root now serves a Chrome-inspired Atlas Browser interface at `/`. It uses the same Render-managed, real Playwright Chromium engine as the MCP tools; the website does not fake page rendering with an iframe. The UI includes tabs, omnibox/Google search, back/forward/reload, bookmarks, local history, page screenshots, a browser-tools panel (click, fill, extract, refresh screenshot), keyboard shortcuts, mobile layout and session reconnection within the same browser tab. Browser sessions are capability-token protected; the server-to-server Render secret stays on Vercel.
+
+The standalone UI calls `/api/browser-ui`, a same-origin Vercel proxy. It supports `health`, `launch`, `action` and `close` operations and forwards only an allow-listed set of Playwright actions to Render.
+
 ## Current capabilities
 
 - `search_web`: uses Tavily when configured; otherwise searches with Bing RSS and a DuckDuckGo fallback. YouTube-specific intent may use the public YouTube video feed, with a search fallback. URLs are screened and results are deduplicated and capped.
@@ -9,7 +15,7 @@ Atlas Browser is an experimental MCP browser app with a mobile-responsive reader
 - `get_screenshot`: captures a public URL in a temporary isolated session managed by Render's local Chromium process.
 - Persistent browser tools: `browser_launch`, `browser_navigate`, `browser_click`, `browser_type`, `browser_scroll`, `browser_back`, `browser_forward`, `browser_reload`, `browser_get_state`, `browser_screenshot`, `browser_new_tab`, `browser_switch_tab`, `browser_close_tab`, `browser_close`, and `browser_youtube_play`.
 - The Vercel MCP gateway calls the Render session manager over HTTPS. Session IDs and per-session capability tokens are separate from the server-to-server bearer token.
-- The in-chat widget provides address navigation, Back/Forward/Reload, tab controls, visible click/type/scroll actions, screenshots, status and session expiry.
+- The standalone website and in-chat widget provide address navigation, Back/Forward/Reload, tab controls, visible click/type/scroll actions, screenshots, status and session expiry.
 - `browser_youtube_play` reports playback only when advancing video time is observed; audio output is not verified. Autoplay blocks, consent screens and anti-bot interstitials are reported as unconfirmed/errors.
 
 ## Architecture
@@ -32,7 +38,7 @@ The Blueprint configures `NODE_ENV=production`, a 15-minute session TTL, up to f
 
 The service health endpoint is `/health`. It reports health/configuration presence without revealing secrets. Chromium is bundled through `@sparticuz/chromium`; `BROWSER_WS_ENDPOINT` is not used or required.
 
-### Vercel MCP gateway
+### Vercel service (MCP gateway and standalone website)
 
 Set these encrypted Production environment variables in the linked Vercel project:
 
@@ -42,7 +48,11 @@ Set these encrypted Production environment variables in the linked Vercel projec
 Optional:
 - `TAVILY_API_KEY`: enables Tavily as the primary search provider; without it, Bing RSS and DuckDuckGo fallbacks are used.
 
-Redeploy Vercel after changing environment variables. The production MCP URL is:
+Redeploy Vercel after changing environment variables. The standalone browser website is served at the project root:
+
+`https://atlas-browser-mcp.vercel.app/`
+
+The production MCP URL is:
 
 `https://atlas-browser-mcp.vercel.app/mcp`
 
