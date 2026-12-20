@@ -1,18 +1,15 @@
 services:
   - type: web
     name: atlas-browser-session-manager
-    runtime: node
+    runtime: docker
     plan: free
     region: oregon
-    buildCommand: npm ci
-    startCommand: npm run start:session-manager
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeployTrigger: commit
     envVars:
       - key: NODE_ENV
         value: production
-      - key: BROWSER_WS_ENDPOINT
-        sync: false
       - key: SESSION_MANAGER_TOKEN
         sync: false
       - key: BROWSER_SESSION_TTL_MS
