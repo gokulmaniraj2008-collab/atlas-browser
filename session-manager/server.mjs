@@ -277,7 +277,7 @@ export function createSessionManager({ env = process.env, connectBrowser = async
       if (selector.length > 300) throw new Error("Extraction selector must be 300 characters or fewer.");
       const locator = page.locator(selector).first();
       if (!(await locator.count())) throw new Error("The extraction target was not found.");
-      const text = (await locator.innerText({ timeout: ACTION_TIMEOUT_MS }).catch(() => "")).replace(/\\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS);
+      const text = (await locator.innerText({ timeout: ACTION_TIMEOUT_MS }).catch(() => "")).replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS);
       const links = await locator.locator("a[href]").evaluateAll((nodes) => nodes.slice(0, 100).map((node) => ({ title: (node.textContent || "").trim().slice(0, 200), url: node.href }))).catch(() => []);
       const safeLinks = [];
       for (const item of links) {
