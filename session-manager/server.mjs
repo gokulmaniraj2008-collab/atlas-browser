@@ -180,7 +180,10 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
         try {
           await validatePublicUrl(requestUrl);
           await route.continue();
-        } catch {
+        } catch (error) {
+          let origin = "unknown";
+          try { origin = new URL(requestUrl).origin; } catch { /* Keep the safe placeholder. */ }
+          console.warn(JSON.stringify({ event: "atlas.request.blocked", origin, reason: safeMessage(error) }));
           await route.abort("blockedbyclient");
         }
       });
