@@ -247,7 +247,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
           type: node.getAttribute("type") || "",
           autocomplete: node.getAttribute("autocomplete") || "",
           download: node.hasAttribute("download"),
-          text: (node.innerText || node.getAttribute("aria-label") || node.getAttribute("title") || node.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 500),
+          text: (node.innerText || node.getAttribute("aria-label") || node.getAttribute("title") || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 500),
           href: node.getAttribute("href") || "",
         };
       }, { x, y });
