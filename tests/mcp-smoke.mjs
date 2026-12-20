@@ -113,7 +113,8 @@ try {
   assert.equal(screenshot.structuredContent?.mimeType, "image/jpeg");
   const fullPage = await call("browser_screenshot", { ...session, fullPage: true });
   assert.ok(fullPage.structuredContent?.screenshot, "Full-page screenshot was empty.");
-  const elementShot = await call("browser_screenshot", { ...session, selector: "h1" });
+  await call("browser_navigate", { ...session, url: fixtureUrl });
+  const elementShot = await call("browser_screenshot", { ...session, selector: "#click-button" });
   assert.ok(elementShot.structuredContent?.screenshot, "Element screenshot was empty.");
   const mobileViewport = await call("browser_set_viewport", { ...session, width: 390, height: 844 });
   assert.deepEqual(mobileViewport.structuredContent?.viewport, { width: 390, height: 844 });
