@@ -32,8 +32,8 @@ function safeMessage(error, endpoint) {
 
 function browserProviderFailure(error, endpoint) {
   const raw = error instanceof Error ? error.message : String(error ?? "");
-  const status = raw.match(/(?:unexpected response|response)\\D{0,20}(401|403|404|429|5\\d{2})\\b/i)?.[1]
-    ?? raw.match(/\\b(401|403|404|429|5\\d{2})\\s+(?:Unauthorized|Forbidden|Not Found|Too Many Requests|Bad Gateway|Service Unavailable)/i)?.[1];
+  const status = raw.match(/(?:unexpected response|response)\D{0,20}(401|403|404|429|5\d{2})\b/i)?.[1]
+    ?? raw.match(/\b(401|403|404|429|5\d{2})\s+(?:Unauthorized|Forbidden|Not Found|Too Many Requests|Bad Gateway|Service Unavailable)/i)?.[1];
   const code = Number(status);
   if (code === 401) {
     return Object.assign(new Error("Browser provider authentication failed (HTTP 401). Browserless rejected the WebSocket handshake before Chromium started. Check that BROWSER_WS_ENDPOINT is the Browserless Playwright/CDP WebSocket endpoint for your account, includes the active API token in its query string (?token=...), and uses the correct region/endpoint shown in your Browserless dashboard. The token is redacted from logs; never share it."), { status: 502, code: "BROWSER_PROVIDER_AUTH_FAILED" });
