@@ -56,9 +56,9 @@ export class BrowserOrchestrator {
     return provider.closeSession(principal, sessionId);
   }
 
-  async execute(principal: BrowserPrincipal, sessionId: string, action: ProviderAction, providerId?: BrowserProviderId) {
+  async execute(principal: BrowserPrincipal, sessionId: string, action: ProviderAction, providerId?: BrowserProviderId, tabId?: string) {
     const provider = this.resolve(providerId);
     if (!provider) return failure('PROVIDER_UNAVAILABLE', 'The selected browser provider is not configured.');
-    return provider.execute(principal, sessionId, undefined, action);
+    return provider.execute(principal, sessionId, tabId, action);
   }
 }
