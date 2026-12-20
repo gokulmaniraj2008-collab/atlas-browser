@@ -49,8 +49,11 @@
   </main>
   <script>
     const storageKey = "atlas-browser-smoke";
-    localStorage.setItem(storageKey, "persisted");
-    document.cookie = "atlas-browser-smoke= persisted; path=/; SameSite=Lax";
+    if (new URLSearchParams(location.search).get("seed") === "1") {
+      localStorage.setItem(storageKey, "persisted");
+      document.cookie = "atlas-browser-smoke=persisted; path=/; SameSite=Lax";
+      history.replaceState({}, "", location.pathname);
+    }
     document.getElementById("storage-state").textContent = "Local storage: " + (localStorage.getItem(storageKey) || "missing");
     document.getElementById("cookie-state").textContent = "Cookie: " + (document.cookie.includes("atlas-browser-smoke=") ? "persisted" : "missing");
     document.getElementById("click-button").addEventListener("click", () => {
