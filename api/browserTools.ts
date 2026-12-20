@@ -21,7 +21,7 @@ function fail(error: unknown) {
   const code = Number(status);
   let message = raw;
   if (code === 401) message = "Atlas session manager authentication failed (HTTP 401). Check the server-to-server SESSION_MANAGER_TOKEN configuration.";
-  else if (code === 403) message = "Atlas denied access to this browser session (HTTP 403). Verify that the session belongs to this client and that its session token is correct.";
+  else if (code === 403) message = "Atlas denied access to this browser session (HTTP 403). Verify that the session belongs to the signed-in account and has not expired.";
   else if (code === 404 || code === 410) message = "This Atlas browser session was not found or has expired. Launch a new browser session and retry.";
   else if (code === 429) message = "Atlas browser capacity or action rate limit reached. Close unused sessions or wait before retrying.";
   else if (code === 502 && /Local Chromium launch failed:/i.test(raw)) message = raw.replace(/wss?:\/\/[^\s)"']+/gi, "[remote browser endpoint]").slice(0, 500);
@@ -49,7 +49,7 @@ export function registerBrowserTools(s: any, clientKey: string, provider: Browse
     if (!value.ok || value.result === undefined) throw new Error(value.error?.message || "Browser provider action failed.");
     return value.result;
   };
-  const act = async (args: any, action: string, payload: Record<string, unknown> = {}) =>
+  const act = async (args: any, action: string, payload: Record<string, unknown> = {}): Promise<any> =>
     unwrap(await provider.execute(principal(), args.sessionId, undefined, {
       name: action,
       args: payload,
