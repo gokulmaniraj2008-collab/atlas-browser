@@ -15,7 +15,7 @@ function isBlockedAddress(address: string): boolean {
       (a === 203 && b === 0) || (a === 255 && b === 255) || (a === 192 && b === 88 && c === 99);
   }
   if (isIP(value) === 6) {
-    const mapped = value.match(/^::ffff:(\\d+\\.\\d+\\.\\d+\\.\\d+)$/i);
+    const mapped = value.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
     if (mapped) return isBlockedAddress(mapped[1]);
     const first = parseInt(value.split(":")[0] || "0", 16);
     return !(first >= 0x2000 && first <= 0x3fff) || first === 0x2002 || first === 0x3fff || value.startsWith("ff");
@@ -27,7 +27,7 @@ export async function validatePublicUrl(raw: string): Promise<URL> {
   let url: URL;
   try { url = new URL(raw); } catch { throw new Error("Enter a valid public HTTP or HTTPS URL."); }
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error("Only public HTTP/HTTPS URLs without embedded credentials are supported.");
-  const hostname = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || hostname.endsWith(".internal")) throw new Error("Private/local addresses are blocked.");
   if (isIP(hostname)) {
     if (isBlockedAddress(hostname)) throw new Error("Private/local addresses are blocked.");
