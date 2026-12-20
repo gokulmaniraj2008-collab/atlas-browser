@@ -167,9 +167,12 @@ export class CloudBrowserProvider implements BrowserProvider {
   async execute(principal: BrowserPrincipal, sessionId: string, tabId: string | undefined, action: ProviderAction): Promise<ProviderActionResult> {
     const allowed = new Set(['back', 'forward', 'reload', 'state', 'screenshot', 'click', 'clickAt', 'keyboardType', 'type', 'fill', 'wait', 'select', 'upload', 'download', 'setViewport', 'press', 'hover', 'extract', 'scroll', 'newTab', 'switchTab', 'closeTab', 'youtubePlay']);
     if (!allowed.has(action.name)) return failed('UNSUPPORTED_ACTION', 'The cloud provider does not implement action: ' + action.name);
+    // Do not translate caller-controlled booleans into authorization. Until the
+    // signed, one-time approval flow is available end-to-end, sensitive actions
+    // remain fail-closed in the session manager.
     const args = { ...action.args };
-    if (action.approval?.approved === true) args.confirmedSensitiveAction = true;
-    else if ('confirmedSensitiveAction' in args) args.confirmedSensitiveAction = false;
+    delete args.confirmedSensitiveAction;
+    delete args.approvalToken;
     try {
       if (tabId && action.name !== 'switchTab') await this.action(principal, sessionId, 'switchTab', { tabId });
       const data = await this.action(principal, sessionId, action.name, args);
