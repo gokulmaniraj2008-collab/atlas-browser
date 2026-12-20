@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vercel dev",
+    "start": "npm run start:session-manager",
     "start:session-manager": "node session-manager/server.mjs",
     "build": "tsc --noEmit",
     "lint": "tsc --noEmit",
