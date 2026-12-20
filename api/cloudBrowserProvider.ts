@@ -159,7 +159,7 @@ export class CloudBrowserProvider implements BrowserProvider {
   }
 
   async execute(principal: BrowserPrincipal, sessionId: string, tabId: string | undefined, action: ProviderAction): Promise<ProviderActionResult> {
-    const allowed = new Set(['back', 'forward', 'reload', 'state', 'screenshot', 'click', 'type', 'fill', 'wait', 'select', 'upload', 'download', 'setViewport', 'press', 'hover', 'extract', 'scroll', 'newTab', 'switchTab', 'closeTab', 'youtubePlay']);
+    const allowed = new Set(['back', 'forward', 'reload', 'state', 'screenshot', 'click', 'clickAt', 'keyboardType', 'type', 'fill', 'wait', 'select', 'upload', 'download', 'setViewport', 'press', 'hover', 'extract', 'scroll', 'newTab', 'switchTab', 'closeTab', 'youtubePlay']);
     if (!allowed.has(action.name)) return failed('UNSUPPORTED_ACTION', 'The cloud provider does not implement action: ' + action.name);
     const args = { ...action.args };
     if (action.approval?.approved === true) args.confirmedSensitiveAction = true;
