@@ -3,6 +3,9 @@
     "api/mcp.ts": {
       "includeFiles": "public/atlas-widget.html",
       "maxDuration": 60
+    },
+    "api/browser-ui.ts": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
