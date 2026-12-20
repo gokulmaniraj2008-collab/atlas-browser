@@ -45,7 +45,7 @@ const $=id=>document.getElementById(id), els={tabs:$("tabs"),address:$("address"
 const STORE="atlas-browser-v1";
 let authSession=null, authMode="signin", authReadyResolve=null, owner="";
 let session=null,state=null,historyItems=JSON.parse(localStorage.getItem(STORE+":history")||"[]"),bookmarks=JSON.parse(localStorage.getItem(STORE+":bookmarks")||"[]"),busy=false,toastTimer;
-try{session=JSON.parse(sessionStorage.getItem("atlas-browser-session-v1")||"null")}catch{session=null}
+try{const saved=JSON.parse(sessionStorage.getItem("atlas-browser-session-v1")||"null");session=saved?.sessionId?{sessionId:saved.sessionId}:null;if(session)sessionStorage.setItem("atlas-browser-session-v1",JSON.stringify(session));else sessionStorage.removeItem("atlas-browser-session-v1")}catch{session=null;sessionStorage.removeItem("atlas-browser-session-v1")}
 function say(s){els.status.textContent=s}
 function toast(s){els.toast.textContent=s;els.toast.classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>els.toast.classList.add("hidden"),2800)}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
