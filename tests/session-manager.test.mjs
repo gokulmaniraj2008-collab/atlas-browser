@@ -1,4 +1,5 @@
 import test from "node:test";
+import { writeFile, unlink } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { createSessionManager, createSerializedChromiumConnector, validatePublicUrl } from "../session-manager/server.mjs";
 
@@ -141,6 +142,7 @@ class FakePage {
       press: async (key) => { page.lastKey = key; },
       hover: async () => { page.lastHover = selector; },
       selectOption: async (value) => { page.lastSelected = value; },
+      setInputFiles: async (file) => { page.lastUpload = file; },
       screenshot: async () => Buffer.from("fake-element-image"),
       evaluateAll: async () => [],
       locator: () => ({ evaluateAll: async () => [] }),
@@ -148,6 +150,10 @@ class FakePage {
     return locator;
   }
   keyboard = { press: async (key) => { this.lastKey = key; } };
+  async waitForEvent(event) {
+    if (event === "download") return { suggestedFilename: () => "atlas-test.txt", path: async () => this.downloadPath };
+    throw new Error("Unexpected event " + event);
+  }
   async waitForTimeout() {}
   async close() { this.closed = true; }
   mouse = { wheel: async (x, y) => { this.lastScroll = [x, y]; } };
@@ -412,4 +418,43 @@ test("new tab falls back to a protected isolated context when the active context
     assert.equal(result.tabs.length, 2);
     assert.ok(result.activeTabId);
   } finally { await manager.close(); }
+});
+
+
+test("browser uploads and downloads bounded files with explicit confirmation", async () => {
+  const fakeBrowser = new FakeBrowser();
+  const page = fakeBrowser.context.pages()[0];
+  const downloadPath = "/tmp/atlas-browser-transfer-test.txt";
+  await writeFile(downloadPath, "download payload");
+  page.downloadPath = downloadPath;
+  page.locator = function(selector) {
+    const locator = FakePage.prototype.locator.call(this, selector);
+    locator.getAttribute = async (name) => name === "type" ? "file" : null;
+    return locator;
+  };
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token" },
+    connectBrowser: async () => fakeBrowser,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = "http://127.0.0.1:" + address.port;
+  try {
+    const session = await (await fetch(base + "/v1/sessions", { method: "POST", headers: jsonHeaders(), body: "{}" })).json();
+    const action = async (name, payload = {}) => {
+      const response = await fetch(base + "/v1/sessions/" + session.sessionId + "/actions", {
+        method: "POST", headers: jsonHeaders(), body: JSON.stringify({ sessionToken: session.sessionToken, action: name, payload }),
+      });
+      return { status: response.status, data: await response.json() };
+    };
+    const uploaded = await action("upload", { selector: "input[type=file]", filename: "hello.txt", mimeType: "text/plain", contentBase64: Buffer.from("hello upload").toString("base64"), confirmedSensitiveAction: true });
+    assert.equal(uploaded.status, 200);
+    assert.equal(fakeBrowser.context.pages()[0].lastUpload.buffer.toString(), "hello upload");
+    const downloaded = await action("download", { selector: "a#download", confirmedSensitiveAction: true, timeoutMs: 5000 });
+    assert.equal(downloaded.status, 200);
+    assert.equal(Buffer.from(downloaded.data.downloadedFile.contentBase64, "base64").toString(), "download payload");
+    assert.equal(downloaded.data.downloadedFile.filename, "atlas-test.txt");
+  } finally {
+    await manager.close();
+    await unlink(downloadPath).catch(() => undefined);
+  }
 });
