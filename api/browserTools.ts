@@ -1,31 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import type { BrowserPrincipal, BrowserProvider } from "./provider-contract.js";
 import { z } from "zod";
 
 const RESOURCE_URI = "ui://atlas/browser-v1.html";
 const sessionFields = {
   sessionId: z.string().uuid(),
-  sessionToken: z.string().min(43).max(100),
 };
 const sensitiveFlag = z.boolean().optional().default(false).describe("Set true only after the user explicitly confirms the sensitive action in this conversation.");
-
-async function callManager(path: string, method: "GET" | "POST" | "DELETE", body: Record<string, unknown>, clientKey: string) {
-  const managerUrl = process.env.SESSION_MANAGER_URL;
-  const token = process.env.SESSION_MANAGER_TOKEN;
-  if (!managerUrl || !token) throw new Error("Browser controls are not configured. Set SESSION_MANAGER_URL and SESSION_MANAGER_TOKEN on the Vercel MCP service.");
-  let base: URL;
-  try { base = new URL(managerUrl); } catch { throw new Error("SESSION_MANAGER_URL must be a valid HTTPS URL."); }
-  if (base.protocol !== "https:") throw new Error("SESSION_MANAGER_URL must use HTTPS.");
-  const target = new URL(path, base);
-  const response = await fetch(target, {
-    method,
-    headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json", "x-atlas-owner": clientKey },
-    body: method === "GET" ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(25_000),
-  });
-  const data = await response.json().catch(() => ({})) as Record<string, any>;
-  if (!response.ok) throw new Error(String(data.error || `Browser manager returned HTTP ${response.status}.`));
-  return data;
-}
 
 function result(data: any, text = "Browser action completed.") {
   const content: any[] = [{ type: "text", text }];
@@ -61,17 +43,26 @@ function register(s: any, name: string, title: string, description: string, inpu
   });
 }
 
-export function registerBrowserTools(s: any, clientKey: string) {
-  const sessionPath = (id: string) => `/v1/sessions/${encodeURIComponent(id)}`;
-  const act = (args: any, action: string, payload: Record<string, unknown> = {}) =>
-    callManager(`${sessionPath(args.sessionId)}/actions`, "POST", { sessionToken: args.sessionToken, action, payload }, clientKey);
+export function registerBrowserTools(s: any, clientKey: string, provider: BrowserProvider) {
+  const principal = (): BrowserPrincipal => ({ userId: clientKey, requestId: randomUUID() });
+  const unwrap = <T,>(value: { ok: boolean; result?: T; error?: { message: string } }): T => {
+    if (!value.ok || value.result === undefined) throw new Error(value.error?.message || "Browser provider action failed.");
+    return value.result;
+  };
+  const act = async (args: any, action: string, payload: Record<string, unknown> = {}) =>
+    unwrap(await provider.execute(principal(), args.sessionId, undefined, {
+      name: action,
+      args: payload,
+      ...(payload.confirmedSensitiveAction === true
+        ? { approval: { approved: true as const, approvalId: "explicit-user-confirmation" } }
+        : {}),
+    }));
 
-  register(s, "browser_launch", "Launch browser", "Create an isolated, real Chromium session managed by Render through the Render local-Chromium session manager. Returns a random sessionId and a secret per-session sessionToken; pass both to every subsequent browser tool and do not share them. The session is held by the Render manager until TTL, explicit close, service restart, or provider failure.", {
+  register(s, "browser_launch", "Launch browser", "Create an isolated Chromium session. The session access credential is stored encrypted on the server and is never returned to the MCP client.", {
     url: z.string().url().optional(),
   }, async ({ url }) => {
-    const data = await callManager("/v1/sessions", "POST", { url }, clientKey);
-    if (url) return result(data, `Browser launched and navigated to ${data.currentUrl}.`);
-    return result(data, "Browser launched. Use browser_navigate to open a public webpage.");
+    const data = unwrap(await provider.createSession(principal(), { startUrl: url }));
+    return result(data, url ? `Browser launched and navigated to ${url}.` : "Browser launched. Use browser_navigate to open a public webpage.");
   });
 
   register(s, "browser_navigate", "Navigate browser", "Navigate the active real browser tab to a public HTTP/HTTPS URL. Private/local targets and redirects are blocked.", {
@@ -154,7 +145,7 @@ export function registerBrowserTools(s: any, clientKey: string) {
   }, async (args) => result(await act(args, "closeTab", { tabId: args.tabId }), "Closed the selected browser tab."));
 
   register(s, "browser_close", "Close browser", "Close the remote Chromium browser session immediately and release its Chromium resources. This action cannot be undone.", sessionFields, async (args) => {
-    const data = await callManager(sessionPath(args.sessionId), "DELETE", { sessionToken: args.sessionToken }, clientKey);
+    const data = unwrap(await provider.closeSession(principal(), args.sessionId));
     return result(data, "Browser session closed and resources released.");
   });
 
