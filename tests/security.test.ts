@@ -28,3 +28,64 @@ test("rejects oversized streaming bodies even without a content length", async (
   globalThis.fetch = async () => new Response(new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(810_000)); controller.close(); } }), { status: 200, headers: { "content-type": "text/html" } });
   await assert.rejects(fetchReadablePage("https://example.com/"), /maximum 800 KB/);
 });
+
+test("cloud MCP rejects requests without a Supabase bearer token", async () => {
+  const { authenticateMcp } = await import("../api/mcp.ts");
+  const oldUrl = process.env.SUPABASE_URL;
+  const oldKey = process.env.SUPABASE_ANON_KEY;
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_ANON_KEY = "test-anon-key";
+  try {
+    await assert.rejects(
+      authenticateMcp({ headers: {} } as never, async () => new Response("{}")),
+      /Sign in to Atlas Browser/,
+    );
+  } finally {
+    if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
+    if (oldKey === undefined) delete process.env.SUPABASE_ANON_KEY; else process.env.SUPABASE_ANON_KEY = oldKey;
+  }
+});
+
+test("cloud MCP derives session ownership from the verified Supabase user", async () => {
+  const { authenticateMcp } = await import("../api/mcp.ts");
+  const oldUrl = process.env.SUPABASE_URL;
+  const oldKey = process.env.SUPABASE_ANON_KEY;
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_ANON_KEY = "test-anon-key";
+  const userId = "123e4567-e89b-42d3-a456-426614174000";
+  let requestedUrl = "";
+  let requestedAuth = "";
+  try {
+    const owner = await authenticateMcp(
+      { headers: { authorization: "Bearer valid-test-token" } } as never,
+      async (input, init) => {
+        requestedUrl = String(input);
+        requestedAuth = new Headers(init?.headers).get("authorization") || "";
+        return new Response(JSON.stringify({ id: userId }), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    );
+    assert.equal(owner, "atlas_" + userId);
+    assert.equal(requestedUrl, "https://example.supabase.co/auth/v1/user");
+    assert.equal(requestedAuth, "Bearer valid-test-token");
+  } finally {
+    if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
+    if (oldKey === undefined) delete process.env.SUPABASE_ANON_KEY; else process.env.SUPABASE_ANON_KEY = oldKey;
+  }
+});
+
+test("cloud MCP rejects expired or invalid Supabase access tokens", async () => {
+  const { authenticateMcp } = await import("../api/mcp.ts");
+  const oldUrl = process.env.SUPABASE_URL;
+  const oldKey = process.env.SUPABASE_ANON_KEY;
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_ANON_KEY = "test-anon-key";
+  try {
+    await assert.rejects(
+      authenticateMcp({ headers: { authorization: "Bearer expired-token" } } as never, async () => new Response("{}", { status: 401 })),
+      /login is invalid or expired/,
+    );
+  } finally {
+    if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
+    if (oldKey === undefined) delete process.env.SUPABASE_ANON_KEY; else process.env.SUPABASE_ANON_KEY = oldKey;
+  }
+});
