@@ -42,6 +42,7 @@ function fail(error: unknown) {
   else if (code === 403) message = "Atlas denied access to this browser session (HTTP 403). Verify that the session belongs to this client and that its session token is correct.";
   else if (code === 404 || code === 410) message = "This Atlas browser session was not found or has expired. Launch a new browser session and retry.";
   else if (code === 429) message = "Atlas browser capacity or action rate limit reached. Close unused sessions or wait before retrying.";
+  else if (code === 502 && /Local Chromium launch failed:/i.test(raw)) message = raw.replace(/wss?:\/\/[^\s)"']+/gi, "[remote browser endpoint]").slice(0, 500);
   else if (code >= 500) message = "Atlas session manager or local Chromium returned a server error (HTTP " + code + "). Check the Render service health and logs.";
   else if (/timeout|timed out/i.test(raw)) message = "The Atlas browser action timed out. Check Render session-manager health and retry the action.";
   else message = raw.replace(/wss?:\/\/[^\s)"']+/gi, "[redacted browser endpoint]").slice(0, 500);
