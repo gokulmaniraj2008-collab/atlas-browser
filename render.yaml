@@ -1,10 +1,11 @@
 services:
   - type: web
     name: atlas-browser-session-manager
-    runtime: docker
+    runtime: node
     plan: free
     region: oregon
-    dockerfilePath: ./Dockerfile
+    buildCommand: npm ci
+    startCommand: npm run start:session-manager
     healthCheckPath: /health
     autoDeployTrigger: commit
     envVars:
