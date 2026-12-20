@@ -3,7 +3,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 const ACTIONS = new Set([
   "navigate", "back", "forward", "reload", "state", "screenshot", "click", "clickAt", "keyboardType",
   "type", "fill", "wait", "select", "setViewport", "press", "hover",
-  "extract", "scroll", "newTab", "switchTab", "closeTab", "youtubePlay",
+  "extract", "scroll", "newTab", "switchTab", "closeTab", "youtubePlay", "upload", "download",
 ]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const rate = new Map<string, { at: number; count: number }>();
@@ -115,7 +115,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const action = String(body.action ?? "");
     if (!ACTIONS.has(action)) return send(res, 400, { error: "This browser action is not allowed." });
     const payload = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload) ? body.payload as Record<string, unknown> : {};
-    if (JSON.stringify(payload).length > 12_000) return send(res, 413, { error: "Browser action payload is too large." });
+    const payloadSize = JSON.stringify(payload).length;
+    const maxPayloadSize = action === "upload" ? 4_250_000 : 12_000;
+    if (payloadSize > maxPayloadSize) return send(res, 413, { error: action === "upload" ? "Upload payload exceeds the 3 MB file-transfer limit." : "Browser action payload is too large." });
     const data = await manager(`/v1/sessions/${encodeURIComponent(sessionId)}/actions`, "POST", { ...credentials, action, payload }, owner);
     return send(res, 200, data);
   } catch (error) {
