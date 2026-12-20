@@ -82,11 +82,11 @@ export function registerBrowserTools(s: any, clientKey: string) {
     ...sessionFields, selector: z.string().max(300).optional(), text: z.string().max(300).optional(), confirmedSensitiveAction: sensitiveFlag,
   }, async (args) => result(await act(args, "click", { selector: args.selector, text: args.text, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Clicked the requested visible browser element."));
 
-  register(s, "browser_type", "Type into browser field", "Fill a visible page input selected by CSS. Credential and sensitive account inputs require explicit user confirmation; file uploads are not supported. Never pass arbitrary JavaScript.", {
+  register(s, "browser_type", "Type into browser field", "Fill a visible page input selected by CSS. Credential and sensitive account inputs require explicit user confirmation. Use browser_upload for file inputs; never pass arbitrary JavaScript.", {
     ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000), confirmedSensitiveAction: sensitiveFlag,
   }, async (args) => result(await act(args, "type", { selector: args.selector, text: args.text, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Typed into the visible browser field."));
 
-  register(s, "browser_fill", "Fill browser field", "Fill a visible form field using Playwright locator.fill. Credential and sensitive account fields require explicit user confirmation; file uploads are not supported.", {
+  register(s, "browser_fill", "Fill browser field", "Fill a visible form field using Playwright locator.fill. Credential and sensitive account fields require explicit user confirmation. Use browser_upload for file inputs.", {
     ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000), confirmedSensitiveAction: sensitiveFlag,
   }, async (args) => result(await act(args, "fill", { selector: args.selector, text: args.text, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Filled the visible browser field."));
 
