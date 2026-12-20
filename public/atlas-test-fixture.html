@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Deterministic Atlas Browser end-to-end test fixture for real Chromium controls, screenshots, storage and extraction.">
+  <link rel="canonical" href="https://atlas-browser-mcp.vercel.app/atlas-test-fixture.html">
+  <title>Atlas Browser Test Fixture</title>
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"WebPage","name":"Atlas Browser Test Fixture","description":"A controlled page for browser automation tests."}
+  </script>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 24px; }
+    .panel { border: 1px solid #8886; border-radius: 12px; padding: 18px; margin: 18px 0; }
+    .hover-target { display: inline-block; padding: 12px; border: 1px dashed #888; border-radius: 8px; }
+    .hover-target:hover { background: #dbeafe; }
+    .spacer { height: 1100px; }
+    input, select, button { font: inherit; padding: 8px; margin: 6px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Atlas Browser Test Fixture</h1>
+    <p id="fixture-description">A deterministic page for testing a real Playwright-controlled Chromium session.</p>
+    <section class="panel" aria-label="Form controls">
+      <label for="text-field">Test text field</label>
+      <input id="text-field" name="atlasText" type="text" autocomplete="off">
+      <label for="dropdown">Test dropdown</label>
+      <select id="dropdown" name="atlasOption">
+        <option value="alpha">Alpha</option>
+        <option value="beta">Beta</option>
+        <option value="gamma">Gamma</option>
+      </select>
+      <button id="click-button" type="button">Run test action</button>
+      <p id="click-result">Waiting for click</p>
+      <p class="hover-target" id="hover-target">Hover over this target</p>
+    </section>
+    <section class="panel">
+      <h2>Browser storage</h2>
+      <p id="storage-state">Storage not checked</p>
+      <p id="cookie-state">Cookie not checked</p>
+    </section>
+    <section class="panel">
+      <h2>Extraction links</h2>
+      <a href="https://example.com/">Example Domain</a>
+    </section>
+    <div class="spacer" aria-hidden="true"></div>
+    <h2>End of fixture</h2>
+  </main>
+  <script>
+    const storageKey = "atlas-browser-smoke";
+    localStorage.setItem(storageKey, "persisted");
+    document.cookie = "atlas-browser-smoke= persisted; path=/; SameSite=Lax";
+    document.getElementById("storage-state").textContent = "Local storage: " + (localStorage.getItem(storageKey) || "missing");
+    document.getElementById("cookie-state").textContent = "Cookie: " + (document.cookie.includes("atlas-browser-smoke=") ? "persisted" : "missing");
+    document.getElementById("click-button").addEventListener("click", () => {
+      document.getElementById("click-result").textContent = "Click verified";
+    });
+  </script>
+</body>
+</html>
