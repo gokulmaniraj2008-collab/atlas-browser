@@ -97,6 +97,16 @@ export function registerBrowserTools(s: any, clientKey: string) {
   register(s, "browser_select", "Select dropdown option", "Choose an option in a visible HTML select element using its value.", {
     ...sessionFields, selector: z.string().min(1).max(300), value: z.string().max(500),
   }, async (args) => result(await act(args, "select", { selector: args.selector, value: args.value }), "Selected the requested dropdown option."));
+  register(s, "browser_upload", "Upload file to webpage", "Upload a user-provided file to a page input[type=file]. Files are limited to 3 MB; requires explicit user confirmation. Supply base64 file bytes.", {
+    ...sessionFields, selector: z.string().min(1).max(300), filename: z.string().min(1).max(180), mimeType: z.string().max(120).optional(), contentBase64: z.string().min(1).max(4_200_000), confirmedSensitiveAction: sensitiveFlag,
+  }, async (args) => result(await act(args, "upload", { selector: args.selector, filename: args.filename, mimeType: args.mimeType, contentBase64: args.contentBase64, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Uploaded " + args.filename + " to the webpage."));
+  register(s, "browser_download", "Download file from webpage", "Click a visible download link or button, wait for the browser download, and return the saved file as base64 (maximum 3 MB). Requires explicit user confirmation.", {
+    ...sessionFields, selector: z.string().min(1).max(300), timeoutMs: z.number().int().min(1000).max(15000).optional(), confirmedSensitiveAction: sensitiveFlag,
+  }, async (args) => {
+    const data = await act(args, "download", { selector: args.selector, timeoutMs: args.timeoutMs, confirmedSensitiveAction: args.confirmedSensitiveAction });
+    const file = data.downloadedFile;
+    return result(data, file ? "Downloaded " + file.filename + " (" + file.size + " bytes)." : "Download completed.");
+  });
 
   register(s, "browser_set_viewport", "Set browser viewport", "Set the active browser tab viewport to a desktop or mobile-sized viewport.", {
     ...sessionFields, width: z.number().int().min(320).max(1920), height: z.number().int().min(480).max(1600),
