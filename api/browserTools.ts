@@ -7,6 +7,7 @@ import { z } from "zod";
 const RESOURCE_URI = "ui://atlas/browser-v1.html";
 const sessionFields = {
   sessionId: z.string().uuid(),
+  tabId: z.string().uuid().optional(),
   provider: z.enum(["local", "cloud"]).optional(),
 };
 const sensitiveFlag = z.boolean().optional().default(false).describe("Set true only after the user explicitly confirms the sensitive action in this conversation.");
