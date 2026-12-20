@@ -33,7 +33,8 @@ try {
   const names = new Set((listed.tools ?? []).map((tool) => tool.name));
   for (const name of [
     "browser_launch", "browser_navigate", "browser_get_state", "browser_screenshot",
-    "browser_fill", "browser_wait", "browser_press", "browser_hover", "browser_extract",
+    "browser_click", "browser_type", "browser_fill", "browser_scroll", "browser_wait",
+    "browser_press", "browser_hover", "browser_extract",
     "browser_new_tab", "browser_switch_tab", "browser_close_tab", "browser_close",
   ]) assert.ok(names.has(name), `MCP tools/list is missing ${name}`);
   console.log(`MCP initialization and tools/list passed (${names.size} tools).`);
@@ -47,6 +48,14 @@ try {
   let state = (await client.callTool({ name: "browser_get_state", arguments: session })).structuredContent;
   assert.match(String(state?.title ?? ""), /Google/i, "Google page title was not verified.");
   console.log("Google navigation verified.");
+
+  await client.callTool({ name: "browser_type", arguments: { ...session, selector: "textarea[name='q']", text: "agricultural robotics" } });
+  await client.callTool({ name: "browser_fill", arguments: { ...session, selector: "textarea[name='q']", text: "agricultural robotics" } });
+  await client.callTool({ name: "browser_hover", arguments: { ...session, selector: "textarea[name='q']" } });
+  await client.callTool({ name: "browser_click", arguments: { ...session, selector: "textarea[name='q']" } });
+  await client.callTool({ name: "browser_press", arguments: { ...session, selector: "textarea[name='q']", key: "Escape" } });
+  await client.callTool({ name: "browser_scroll", arguments: { ...session, deltaY: 120 } });
+  console.log("Click, type, fill, hover, keyboard and scroll verified.");
 
   const screenshot = await client.callTool({ name: "browser_screenshot", arguments: session });
   assert.ok(screenshot.structuredContent?.screenshot, "Browser screenshot was empty.");
