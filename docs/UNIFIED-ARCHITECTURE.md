@@ -46,7 +46,7 @@ Generate a separate encryption key, for example with `openssl rand -base64 32`. 
 - Render browser/page state remains in process memory; a Render restart or free-tier spin-down closes active sessions. Only session capability credentials are durable.
 - The Supabase migration must be applied in the actual project; repository code cannot prove that remote schema is deployed.
 - The desktop app still needs a verified login/session principal before its provider adapter can be exposed through public routes.
-- A signed approval-token flow, distributed rate limiting, durable cloud browser state, cross-provider routing and shared agent orchestration remain future work.
+- A signed approval-token flow, distributed rate limiting, durable cloud browser state, cross-provider routing and shared agent orchestration remain future work. Provider preference must remain explicit until shared orchestration and identity are in place; do not silently move a user's browser activity to another provider.
 - The provider contract is an integration boundary, not a claim that every feature has identical behavior on both engines.
 
 ## Verification
