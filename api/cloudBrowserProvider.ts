@@ -90,7 +90,16 @@ export class CloudBrowserProvider implements BrowserProvider {
       const data = await this.request(principal, '/v1/sessions', 'POST', options?.startUrl ? { url: options.startUrl } : {});
       if (!data.sessionId || !data.sessionToken) return failed('INVALID_MANAGER_RESPONSE', 'Cloud session manager did not return session credentials.');
       const expiresAt = typeof data.expiresAt === 'string' ? data.expiresAt : null;
-      await this.credentialStore.save(principal.userId, String(data.sessionId), String(data.sessionToken), expiresAt);
+      try {
+        await this.credentialStore.save(principal.userId, String(data.sessionId), String(data.sessionToken), expiresAt);
+      } catch (storageError) {
+        // Do not leave an unmanageable browser session alive if its access
+        // credential could not be persisted durably.
+        await this.request(principal, '/v1/sessions/' + encodeURIComponent(String(data.sessionId)), 'DELETE', {
+          sessionToken: String(data.sessionToken),
+        }).catch(() => undefined);
+        throw storageError;
+      }
       return { ok: true, verified: true, result: {
         sessionId: String(data.sessionId), provider: 'cloud',
         createdAt: new Date().toISOString(), expiresAt,
