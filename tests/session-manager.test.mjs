@@ -1,0 +1,159 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSessionManager, validatePublicUrl } from "../session-manager/server.mjs";
+
+async function withManager(env, run) {
+  const manager = createSessionManager({ env: { PORT: "0", ...env } });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try { await run(base); } finally { await manager.close(); }
+}
+
+const jsonHeaders = (owner = "test-owner", token = "test-internal-token") => ({
+  "content-type": "application/json",
+  authorization: `Bearer ${token}`,
+  "x-atlas-owner": owner,
+});
+
+test("health reports unconfigured Browserless without claiming a connection", async () => {
+  await withManager({ SESSION_MANAGER_TOKEN: "test-internal-token" }, async (base) => {
+    const response = await fetch(`${base}/health`);
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.ok, true);
+    assert.equal(data.providerConfigured, false);
+    assert.equal(data.activeSessions, 0);
+  });
+});
+
+test("internal API rejects unauthenticated service calls", async () => {
+  await withManager({ SESSION_MANAGER_TOKEN: "test-internal-token" }, async (base) => {
+    const response = await fetch(`${base}/v1/sessions`, {
+      method: "POST", headers: { "content-type": "application/json", "x-atlas-owner": "test-owner" }, body: "{}",
+    });
+    assert.equal(response.status, 401);
+    assert.match((await response.json()).error, /unauthorized/i);
+  });
+});
+
+test("missing internal secret returns an explicit setup error", async () => {
+  await withManager({}, async (base) => {
+    const response = await fetch(`${base}/v1/sessions`, {
+      method: "POST", headers: jsonHeaders(), body: "{}",
+    });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /SESSION_MANAGER_TOKEN/);
+  });
+});
+
+test("browser launch without Browserless configuration returns a clear error and creates no session", async () => {
+  await withManager({ SESSION_MANAGER_TOKEN: "test-internal-token" }, async (base) => {
+    const response = await fetch(`${base}/v1/sessions`, {
+      method: "POST", headers: jsonHeaders(), body: "{}",
+    });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /BROWSER_WS_ENDPOINT/);
+    const health = await (await fetch(`${base}/health`)).json();
+    assert.equal(health.activeSessions, 0);
+  });
+});
+
+test("malformed and oversized request bodies are rejected", async () => {
+  await withManager({ SESSION_MANAGER_TOKEN: "test-internal-token" }, async (base) => {
+    const invalid = await fetch(`${base}/v1/sessions`, {
+      method: "POST", headers: jsonHeaders(), body: "{invalid",
+    });
+    assert.equal(invalid.status, 400);
+    const large = await fetch(`${base}/v1/sessions`, {
+      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ padding: "x".repeat(70_000) }),
+    });
+    assert.equal(large.status, 413);
+  });
+});
+
+test("URL validation blocks local, private, and non-web schemes", async () => {
+  for (const url of ["http://localhost", "http://127.0.0.1", "http://10.0.0.1", "http://192.168.1.1", "file:///etc/passwd", "javascript:alert(1)"]) {
+    await assert.rejects(validatePublicUrl(url), /blocked|Only public HTTP\/HTTPS/);
+  }
+});
+
+test("URL validation rejects embedded credentials", async () => {
+  await assert.rejects(validatePublicUrl("https://user:pass@example.com/"), /without embedded credentials/);
+});
+
+class FakePage {
+  constructor(url = "about:blank") { this.address = url; this.heading = url === "about:blank" ? "New tab" : new URL(url).hostname; this.closed = false; this.scrolls = []; }
+  isClosed() { return this.closed; }
+  url() { return this.address; }
+  async title() { return this.heading; }
+  async goto(url) { this.address = url; this.heading = new URL(url).hostname; }
+  async reload() { this.heading += " refreshed"; }
+  async goBack() { return null; }
+  async goForward() { return null; }
+  async screenshot() { return Buffer.from("fake-image"); }
+  locator(selector) { return { innerText: async () => selector === "body" ? `Visible content at ${this.address}` : "", isVisible: async () => true, getAttribute: async () => null, fill: async () => {}, click: async () => {} }; }
+  async waitForTimeout() {}
+  async close() { this.closed = true; }
+  async mouse() {}
+}
+class FakeContext {
+  constructor() { this.pageList = [new FakePage()]; }
+  pages() { return this.pageList.filter((page) => !page.isClosed()); }
+  async newPage() { const page = new FakePage(); this.pageList.push(page); return page; }
+  async route() {}
+}
+class FakeBrowser {
+  constructor() { this.context = new FakeContext(); this.closeCount = 0; this.listeners = {}; }
+  contexts() { return [this.context]; }
+  async newContext() { return this.context; }
+  on(event, callback) { this.listeners[event] = callback; }
+  async close() { this.closeCount += 1; }
+}
+
+test("session capability isolates owners, supports real action dispatch and closes cleanly", async () => {
+  const fakeBrowser = new FakeBrowser();
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token", BROWSER_WS_ENDPOINT: "wss://browser.example.test?token=provider-secret" },
+    connectBrowser: async () => fakeBrowser,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const launchResponse = await fetch(`${base}/v1/sessions`, { method: "POST", headers: jsonHeaders("owner-a"), body: "{}" });
+    assert.equal(launchResponse.status, 201);
+    const session = await launchResponse.json();
+    assert.ok(session.sessionId);
+    assert.ok(session.sessionToken);
+    assert.match(session.sessionToken, /^[A-Za-z0-9_-]{40,}$/);
+    assert.equal(JSON.stringify(session).includes("provider-secret"), false);
+
+    const makeAction = (owner, action, payload = {}, token = session.sessionToken) => fetch(`${base}/v1/sessions/${session.sessionId}/actions`, {
+      method: "POST", headers: jsonHeaders(owner), body: JSON.stringify({ sessionToken: token, action, payload }),
+    });
+    const denied = await makeAction("owner-b", "state");
+    assert.equal(denied.status, 403);
+    const wrongCapability = await makeAction("owner-a", "state", {}, "not-the-capability");
+    assert.equal(wrongCapability.status, 403);
+
+    const nav = await makeAction("owner-a", "navigate", { url: "https://example.com/article" });
+    assert.equal(nav.status, 200);
+    assert.equal((await nav.json()).currentUrl, "https://example.com/article");
+
+    const blocked = await makeAction("owner-a", "navigate", { url: "http://127.0.0.1/admin" });
+    assert.equal(blocked.status, 400);
+    assert.match((await blocked.json()).error, /Private\/local/);
+
+    const newTab = await makeAction("owner-a", "newTab", {});
+    const tabs = (await newTab.json()).tabs;
+    assert.equal(tabs.length, 2);
+    const switched = await makeAction("owner-a", "switchTab", { tabId: tabs[0].tabId });
+    assert.equal((await switched.json()).activeTabId, tabs[0].tabId);
+    const closedTab = await makeAction("owner-a", "closeTab", { tabId: tabs[1].tabId });
+    assert.equal((await closedTab.json()).tabs.length, 1);
+
+    const closed = await fetch(`${base}/v1/sessions/${session.sessionId}`, { method: "DELETE", headers: jsonHeaders("owner-a"), body: JSON.stringify({ sessionToken: session.sessionToken }) });
+    assert.equal(closed.status, 200);
+    assert.equal(fakeBrowser.closeCount, 1);
+    assert.equal((await (await fetch(`${base}/health`)).json()).activeSessions, 0);
+  } finally { await manager.close(); }
+});

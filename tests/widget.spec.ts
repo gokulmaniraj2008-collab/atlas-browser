@@ -78,6 +78,14 @@ test("supports reader navigation commands and avoids claiming media playback", a
   await expect(frame.locator(".note")).toContainText("does not play audio or video");
 });
 
+test("live browser launch shows setup errors without faking a connected session", async ({ page }) => {
+  const frame = page.frameLocator("iframe");
+  await frame.getByRole("button", { name: "Launch live browser" }).click();
+  await expect(frame.getByRole("alert")).toContainText("Unknown test tool");
+  await expect(frame.getByRole("button", { name: "Launch live browser" })).toBeVisible();
+  await expect(frame.locator("#remoteStatus")).toContainText("Browser setup error");
+});
+
 test("shows a visible animated pointer/ripple when a control is tapped", async ({ page }) => {
   const frame = page.frameLocator("iframe");
   await frame.getByRole("button", { name: "Home" }).click();

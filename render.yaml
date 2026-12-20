@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: atlas-browser-session-manager
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci
+    startCommand: npm run start:session-manager
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    maxShutdownDelaySeconds: 120
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BROWSER_WS_ENDPOINT
+        sync: false
+      - key: SESSION_MANAGER_TOKEN
+        sync: false
+      - key: BROWSER_SESSION_TTL_MS
+        value: "900000"
+      - key: BROWSER_MAX_SESSIONS
+        value: "4"
+      - key: BROWSER_MAX_SESSIONS_PER_CLIENT
+        value: "2"
