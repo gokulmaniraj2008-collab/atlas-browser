@@ -402,6 +402,7 @@ test("new tab falls back to a protected isolated context when the active context
   fallbackContext.pageList = [fallbackPage];
   fallbackPage.context = () => fallbackContext;
   fallbackPage.title = () => new Promise(() => {});
+  fallbackPage.locator = () => ({ innerText: () => new Promise(() => {}) });
   fakeBrowser.newPage = async () => fallbackPage;
   const manager = createSessionManager({
     env: { SESSION_MANAGER_TOKEN: "test-internal-token", BROWSER_NEW_TAB_CONTEXT_TIMEOUT_MS: "250" },
