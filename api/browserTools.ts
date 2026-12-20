@@ -93,6 +93,14 @@ export function registerBrowserTools(s: any, clientKey: string) {
     ...sessionFields, selector: z.string().min(1).max(300), state: z.enum(["visible", "hidden"]).optional(), timeoutMs: z.number().int().min(250).max(15000).optional(),
   }, async (args) => result(await act(args, "wait", { selector: args.selector, state: args.state, timeoutMs: args.timeoutMs }), "The requested page element reached its expected state."));
 
+  register(s, "browser_select", "Select dropdown option", "Choose an option in a visible HTML select element using its value.", {
+    ...sessionFields, selector: z.string().min(1).max(300), value: z.string().max(500),
+  }, async (args) => result(await act(args, "select", { selector: args.selector, value: args.value }), "Selected the requested dropdown option."));
+
+  register(s, "browser_set_viewport", "Set browser viewport", "Set the active browser tab viewport to a desktop or mobile-sized viewport.", {
+    ...sessionFields, width: z.number().int().min(320).max(1920), height: z.number().int().min(480).max(1600),
+  }, async (args) => result(await act(args, "setViewport", { width: args.width, height: args.height }), `Browser viewport set to ${args.width}×${args.height}.`));
+
   register(s, "browser_press", "Press keyboard key", "Press a Playwright keyboard key or key combination, optionally focused on a visible selector.", {
     ...sessionFields, key: z.string().min(1).max(40), selector: z.string().max(300).optional(),
   }, async (args) => result(await act(args, "press", { key: args.key, selector: args.selector }), "Pressed the requested keyboard key."));
@@ -115,9 +123,11 @@ export function registerBrowserTools(s: any, clientKey: string) {
 
   register(s, "browser_get_state", "Get browser state", "Return the actual active tab URL, title, visible text, tabs, action status, and session expiration.", sessionFields, async (args) => result(await act(args, "state"), "Current browser state."));
 
-  register(s, "browser_screenshot", "Capture browser screenshot", "Capture a JPEG screenshot of the current real browser tab.", sessionFields, async (args) => {
-    const data = await act(args, "screenshot");
-    return result(data, `Captured the active browser tab at ${data.currentUrl || "the current page"}.`);
+  register(s, "browser_screenshot", "Capture browser screenshot", "Capture a real JPEG screenshot of the active viewport, the full page, or a selected element.", {
+    ...sessionFields, fullPage: z.boolean().optional(), selector: z.string().max(300).optional(),
+  }, async (args) => {
+    const data = await act(args, "screenshot", { fullPage: args.fullPage, selector: args.selector });
+    return result(data, `Captured a ${data.screenshotMode || "viewport"} screenshot at ${data.currentUrl || "the current page"}.`);
   });
 
   register(s, "browser_new_tab", "Open browser tab", "Create a real browser tab and optionally navigate it to a public URL.", {
