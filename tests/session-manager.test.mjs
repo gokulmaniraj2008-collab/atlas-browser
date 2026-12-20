@@ -111,6 +111,7 @@ class FakePage {
       hover: async () => { page.lastHover = selector; },
       selectOption: async (value) => { page.lastSelected = value; },
       screenshot: async () => Buffer.from("fake-element-image"),
+      evaluateAll: async () => [],
       locator: () => ({ evaluateAll: async () => [] }),
     };
     return locator;
@@ -162,7 +163,9 @@ test("browser fill, wait, keyboard, hover and extraction actions are dispatched"
     assert.equal(fakeBrowser.context.pages()[0].lastHover, "button.menu");
     const extracted = await action("extract", { selector: "body" });
     assert.match(extracted.extractedText, /Visible content at/);
+    assert.equal(extracted.metadata.title, "about:blank");
     assert.deepEqual(extracted.links, []);
+    assert.deepEqual(extracted.structuredData, []);
   } finally { await manager.close(); }
 });
 
