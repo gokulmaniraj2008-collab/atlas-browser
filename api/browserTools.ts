@@ -44,7 +44,7 @@ function fail(error: unknown) {
   else if (code === 404) message = "Remote browser provider endpoint not found (HTTP 404). Use the Playwright/CDP WebSocket endpoint from Browserless, not its REST API URL.";
   else if (code === 429) message = "Remote browser provider rate/concurrency limit reached (HTTP 429). Close unused sessions or check the Browserless plan limit.";
   else if (/timeout|timed out/i.test(raw)) message = "Remote browser provider connection timed out. Check provider availability, region, and account capacity.";
-  else message = raw.replace(/wss?:\\/\\/[^\\s)"']+/gi, "[remote browser endpoint]").slice(0, 500);
+  else message = raw.replace(/wss?:\/\/[^\s)"']+/gi, "[remote browser endpoint]").slice(0, 500);
   return { isError: true, content: [{ type: "text" as const, text: message }] };
 }
 
