@@ -35,7 +35,7 @@ function result(data: any, text = "Browser action completed.") {
 
 function fail(error: unknown) {
   const raw = error instanceof Error ? error.message : String(error ?? "Browser action failed.");
-  const status = raw.match(/\\b(401|403|404|410|429|5\\d{2})\\b/)?.[1];
+  const status = raw.match(/\b(401|403|404|410|429|5\d{2})\b/)?.[1];
   const code = Number(status);
   let message = raw;
   if (code === 401) message = "Atlas session manager authentication failed (HTTP 401). Check the server-to-server SESSION_MANAGER_TOKEN configuration.";
@@ -44,7 +44,7 @@ function fail(error: unknown) {
   else if (code === 429) message = "Atlas browser capacity or action rate limit reached. Close unused sessions or wait before retrying.";
   else if (code >= 500) message = "Atlas session manager or local Chromium returned a server error (HTTP " + code + "). Check the Render service health and logs.";
   else if (/timeout|timed out/i.test(raw)) message = "The Atlas browser action timed out. Check Render session-manager health and retry the action.";
-  else message = raw.replace(/wss?:\\/\\/[^\\s)"']+/gi, "[redacted browser endpoint]").slice(0, 500);
+  else message = raw.replace(/wss?:\/\/[^\s)"']+/gi, "[redacted browser endpoint]").slice(0, 500);
   return { isError: true, content: [{ type: "text" as const, text: message }] };
 }
 
