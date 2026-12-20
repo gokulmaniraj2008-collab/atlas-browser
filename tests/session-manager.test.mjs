@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSessionManager, validatePublicUrl } from "../session-manager/server.mjs";
+import { createSessionManager, createSerializedChromiumConnector, validatePublicUrl } from "../session-manager/server.mjs";
 
 async function withManager(env, run) {
   const manager = createSessionManager({ env: { PORT: "0", ...env } });
@@ -13,6 +13,34 @@ const jsonHeaders = (owner = "test-owner", token = "test-internal-token") => ({
   "content-type": "application/json",
   authorization: `Bearer ${token}`,
   "x-atlas-owner": owner,
+});
+
+test("Chromium executable extraction is shared and launches are serialized", async () => {
+  let pathCalls = 0;
+  let activeLaunches = 0;
+  let maxConcurrentLaunches = 0;
+  let launchCalls = 0;
+  const connector = createSerializedChromiumConnector({
+    getExecutablePath: async () => {
+      pathCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return "/tmp/atlas-test-chromium";
+    },
+    launchBrowser: async (executablePath) => {
+      assert.equal(executablePath, "/tmp/atlas-test-chromium");
+      launchCalls += 1;
+      activeLaunches += 1;
+      maxConcurrentLaunches = Math.max(maxConcurrentLaunches, activeLaunches);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      activeLaunches -= 1;
+      return { executablePath };
+    },
+  });
+  const browsers = await Promise.all([connector(), connector(), connector()]);
+  assert.equal(pathCalls, 1);
+  assert.equal(launchCalls, 3);
+  assert.equal(maxConcurrentLaunches, 1);
+  assert.equal(browsers.length, 3);
 });
 
 test("health reports the local Chromium browser mode", async () => {
