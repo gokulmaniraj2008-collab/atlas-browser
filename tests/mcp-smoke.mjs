@@ -68,6 +68,17 @@ try {
   await call("browser_wait", { ...session, selector: "#click-result", state: "visible", timeoutMs: 5000 });
   console.log("Click, type, fill, dropdown, hover, keyboard, scroll and wait verified.");
 
+  const upload = await call("browser_upload", {
+    ...session, selector: "#file-upload", filename: "atlas-upload.txt", mimeType: "text/plain",
+    contentBase64: Buffer.from("Atlas upload smoke test").toString("base64"), confirmedSensitiveAction: true,
+  });
+  assert.equal(upload.structuredContent?.uploadedFile?.filename, "atlas-upload.txt");
+  const download = await call("browser_download", {
+    ...session, selector: "#download-file", timeoutMs: 5_000, confirmedSensitiveAction: true,
+  });
+  assert.equal(Buffer.from(download.structuredContent?.downloadedFile?.contentBase64 ?? "", "base64").toString(), "Atlas browser file transfer smoke test");
+  console.log("File upload and download verified.");
+
   await call("browser_scroll", { ...session, deltaY: 120 });
   state = (await call("browser_get_state", session)).structuredContent;
   assert.match(String(state?.pageText ?? ""), /Click verified/);
