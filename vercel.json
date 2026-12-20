@@ -1,7 +1,8 @@
 {
   "functions": {
     "api/mcp.ts": {
-      "includeFiles": "public/atlas-widget.html"
+      "includeFiles": "public/atlas-widget.html",
+      "maxDuration": 60
     }
   },
   "rewrites": [
