@@ -1,57 +1,53 @@
 # Atlas unified browser architecture (v1)
 
-## Purpose
-This document establishes the compatibility contract for the hosted browser service and the desktop application. The schema in `contracts/browser-provider.v1.schema.json` defines the first versioned operation envelope.
+## Goal
+Unify the existing hosted and Electron browser implementations behind a stable provider contract while preserving their current engines and wire protocols during migration.
 
-## Existing implementation discovered
-- Hosted UI and Vercel API routes: `api/browser.ts`, `api/browser-ui.ts`, `api/mcp.ts`.
-- Remote execution: Render session manager in `session-manager/server.mjs`, with `/health`, `/v1/sessions`, and per-session `/actions`.
-- Desktop counterpart: Electron + Express + Playwright in the separate Atlas desktop repository. It currently exposes different route shapes and its own agent/MCP lifecycle.
+## Current components
+- Hosted MCP gateway and website: Vercel API routes.
+- Cloud execution: Render session manager using Playwright and bundled Chromium.
+- Desktop execution: separate Electron + React/Vite + Express + Playwright repository.
+- Shared operation model: versioned contract schema plus TypeScript provider interfaces.
 
-## Contract operations
-- `capabilities`
-- `session.create`
-- `session.close`
-- `tabs.list`
-- `page.navigate`
-- `page.observe`
-- `action.execute`
-
-Every request has a version and request ID. Every response has a version, request ID, and explicit `ok`; successful actions may include `verified`. Errors expose a stable code, safe message, and retryability. The schema is a compatibility envelope, not a replacement for service authentication.
+## Implemented in this branch
+- Versioned provider request/response schema and contract regression test.
+- Cloud adapter mapping the provider contract to the existing Render session-manager API.
+- Cloud provider registry, now used by the MCP gateway to select the hosted provider.
+- Desktop adapter mapping the provider contract to the existing Electron BrowserManager, plus a local provider registry.
+- Verified Supabase identity at both MCP and standalone browser UI API boundaries; owner IDs are derived from the verified Supabase user and never accepted from request bodies.
+- Per-user cloud session credentials are encrypted with AES-256-GCM and stored in a Supabase table through the server-only service-role API. The session token is not returned to MCP tools or the browser UI.
+- Render creates a fresh Playwright BrowserContext for every session, isolating cookies, localStorage and tabs.
+- MCP widget and standalone browser UI now pass session IDs only; credentials remain server-side.
+- Regression tests cover provider schema, authentication, encrypted credential storage and per-session context isolation.
 
 ## Security invariants
-1. Authenticate the user at the Vercel/API boundary and derive the owner from the verified token.
-2. The Render service must authenticate Vercel-to-Render calls and independently verify owner + session capability.
-3. Never authorize based on a client-supplied owner/user ID.
-4. Keep session tokens out of logs, task history, prompts, and ordinary memory.
-5. Enforce URL/redirect safety at the browser network boundary.
-6. Apply server-side upload limits and content validation.
-7. Consequential actions require an approval record checked by the executing service, not just a UI checkbox.
+1. Authenticate users at Vercel with Supabase Auth; derive owner identity from the verified UUID.
+2. Authenticate Vercel-to-Render requests with the server-only session-manager secret.
+3. Render independently verifies owner identity and the session capability token.
+4. Keep session capability tokens encrypted at rest and out of prompts, logs, UI payloads and ordinary memory.
+5. The Supabase credential table has RLS enabled and no anon/authenticated policies; only the service role is granted access.
+6. Keep the AES-256-GCM encryption key separate from Supabase keys and store it only in Vercel server environment variables.
+7. Validate public URLs and redirects at the browser network boundary.
+8. Consequential actions must require explicit user confirmation; the current UI/tool confirmation flag is a migration-stage mechanism and still needs a signed, short-lived approval record before production-grade approval assurance.
 
-## Migration sequence
-1. Add the versioned contract schema (this branch).
-2. Add a cloud adapter that maps current Vercel/Render operations to the provider-neutral contract.
-3. Add a desktop adapter in the desktop repository.
-4. Add a provider registry in the shared application/agent layer.
-5. Add contract tests that run the same cases against fake, desktop, and cloud providers.
-6. Migrate MCP and UI callers only after adapter parity is verified.
+## Cloud deployment prerequisites
+Apply `supabase/migrations/20261220000100_atlas_browser_session_credentials.sql` to the linked Supabase project before creating cloud sessions. Configure these Vercel server-side variables:
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (never expose to browser code)
+- `ATLAS_SESSION_ENCRYPTION_KEY` (32 bytes encoded as base64 or 64 hex characters)
+- `SESSION_MANAGER_URL`
+- `SESSION_MANAGER_TOKEN`
 
-## Compatibility
-Existing API routes remain in place during migration. Do not change the current session manager wire format until the adapter and regression suite are in place.
+Generate a separate encryption key, for example with `openssl rand -base64 32`. Do not reuse the session-manager secret or Supabase service-role key.
 
-## Verification status
-This branch adds the versioned schema and architecture record. It does not yet implement the adapter, unified identity, cloud workflows, persistent memory, voice, or cross-provider routing. CI must validate the schema and existing regression suites before this change is considered complete.
+## Known boundaries and remaining work
+- The cloud provider registry is connected to MCP and the standalone UI. The desktop provider registry is implemented in the desktop repository but is not yet connected to its AI agent/MCP entry points.
+- Render browser/page state remains in process memory; a Render restart or free-tier spin-down closes active sessions. Only session capability credentials are durable.
+- The Supabase migration must be applied in the actual project; repository code cannot prove that remote schema is deployed.
+- The desktop app still needs a verified login/session principal before its provider adapter can be exposed through public routes.
+- A signed approval-token flow, distributed rate limiting, durable cloud browser state, cross-provider routing and shared agent orchestration remain future work.
+- The provider contract is an integration boundary, not a claim that every feature has identical behavior on both engines.
 
-
-## Adapter implementation update
-- `api/cloudBrowserProvider.ts` now maps the versioned provider contract to the existing Render session-manager API.
-- `api/providerRegistry.ts` provides explicit provider registration.
-- Cloud session tokens are never exposed through the provider-neutral API. The adapter requires an injected `CloudSessionCredentialStore`; production wiring must use encrypted durable storage with per-user authorization. A process-local map is deliberately not used because Vercel functions are not guaranteed to share memory.
-- The adapter is not yet wired into the MCP route. Do not expose it until the application supplies a verified principal and a production credential-store implementation.
- 
-## Authentication and isolation implementation update
-- `api/auth.ts` validates the MCP bearer token against Supabase Auth and derives the stable owner key from the verified Supabase user UUID. Request-supplied owner IDs and forwarded IP addresses are not used for MCP session ownership.
-- `api/mcp.ts` now requires Supabase authentication for every MCP POST request.
-- The Render session manager creates a fresh BrowserContext for each session instead of reusing Chromium's default context. This isolates cookies, localStorage, open tabs, and page state.
-- Regression tests cover per-session context isolation and Supabase MCP authentication.
-- The standalone browser UI authentication flow is not yet migrated in this PR. The cloud provider adapter also still needs a production encrypted durable credential-store implementation before it can be wired into the UI/MCP provider registry.
+## Verification
+CI must pass the TypeScript build, unit/security/session-manager tests, provider contract tests, encrypted credential-store tests and widget tests. A successful CI run does not prove that Vercel environment variables, Supabase migration, Render deployment or a live MCP handshake are configured correctly.
