@@ -452,18 +452,19 @@ test("new tab falls back to a protected isolated context when the active context
 });
 
 
-test("browser uploads and downloads bounded files with explicit confirmation", async () => {
+test("browser uploads and downloads fail closed even with a forged confirmation boolean", async () => {
   const fakeBrowser = new FakeBrowser();
-  const downloadPath = "/tmp/atlas-browser-transfer-test.txt";
-  await writeFile(downloadPath, "download payload");
+  let uploadCalls = 0;
+  let downloadClicks = 0;
   fakeBrowser.newContext = async () => {
     fakeBrowser.context = new FakeContext();
     fakeBrowser.contextList.push(fakeBrowser.context);
     const page = fakeBrowser.context.pages()[0];
-    page.downloadPath = downloadPath;
     page.locator = function(selector) {
       const locator = FakePage.prototype.locator.call(this, selector);
       locator.getAttribute = async (name) => name === "type" ? "file" : null;
+      locator.setInputFiles = async () => { uploadCalls += 1; };
+      locator.click = async () => { downloadClicks += 1; };
       return locator;
     };
     return fakeBrowser.context;
@@ -483,14 +484,14 @@ test("browser uploads and downloads bounded files with explicit confirmation", a
       return { status: response.status, data: await response.json() };
     };
     const uploaded = await action("upload", { selector: "input[type=file]", filename: "hello.txt", mimeType: "text/plain", contentBase64: Buffer.from("hello upload").toString("base64"), confirmedSensitiveAction: true });
-    assert.equal(uploaded.status, 200);
-    assert.equal(fakeBrowser.context.pages()[0].lastUpload.buffer.toString(), "hello upload");
+    assert.equal(uploaded.status, 403);
+    assert.equal(uploaded.data.code, "CONFIRMATION_REQUIRED");
     const downloaded = await action("download", { selector: "a#download", confirmedSensitiveAction: true, timeoutMs: 5000 });
-    assert.equal(downloaded.status, 200);
-    assert.equal(Buffer.from(downloaded.data.downloadedFile.contentBase64, "base64").toString(), "download payload");
-    assert.equal(downloaded.data.downloadedFile.filename, "atlas-test.txt");
+    assert.equal(downloaded.status, 403);
+    assert.equal(downloaded.data.code, "CONFIRMATION_REQUIRED");
+    assert.equal(uploadCalls, 0);
+    assert.equal(downloadClicks, 0);
   } finally {
     await manager.close();
-    await unlink(downloadPath).catch(() => undefined);
   }
 });
