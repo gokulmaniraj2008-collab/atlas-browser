@@ -299,9 +299,14 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
     if (action === "screenshot") {
       const selector = String(payload.selector ?? "").trim();
       if (selector.length > 300) throw new Error("Screenshot selector must be 300 characters or fewer.");
-      const image = selector
-        ? await page.locator(selector).first().screenshot({ type: "jpeg", quality: 55, animations: "disabled", caret: "hide", scale: "css", timeout: 20_000 })
-        : await page.screenshot({ type: "jpeg", quality: 55, fullPage: payload.fullPage === true, animations: "disabled", caret: "hide", scale: "css", timeout: 20_000 });
+      let image;
+      if (selector) {
+        const target = page.locator(selector).first();
+        if (!(await target.isVisible({ timeout: 3_000 }).catch(() => false))) throw new Error("The screenshot target is not visible.");
+        image = await target.screenshot({ type: "jpeg", quality: 55, animations: "disabled", caret: "hide", scale: "css", timeout: 10_000 });
+      } else {
+        image = await page.screenshot({ type: "jpeg", quality: 55, fullPage: payload.fullPage === true, animations: "disabled", caret: "hide", scale: "css", timeout: 15_000 });
+      }
       if (image.byteLength > 1_500_000) throw new Error("Screenshot exceeded the 1.5 MB response limit.");
       const result = await state(session);
       return { ...result, screenshot: image.toString("base64"), mimeType: "image/jpeg", screenshotMode: selector ? "element" : payload.fullPage === true ? "full-page" : "viewport" };
