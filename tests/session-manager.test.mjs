@@ -15,13 +15,14 @@ const jsonHeaders = (owner = "test-owner", token = "test-internal-token") => ({
   "x-atlas-owner": owner,
 });
 
-test("health reports unconfigured Browserless without claiming a connection", async () => {
+test("health reports the local Chromium browser mode", async () => {
   await withManager({ SESSION_MANAGER_TOKEN: "test-internal-token" }, async (base) => {
     const response = await fetch(`${base}/health`);
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.equal(data.ok, true);
-    assert.equal(data.providerConfigured, false);
+    assert.equal(data.providerConfigured, true);
+    assert.equal(data.browserMode, "local-chromium");
     assert.equal(data.activeSessions, 0);
   });
 });
@@ -46,16 +47,19 @@ test("missing internal secret returns an explicit setup error", async () => {
   });
 });
 
-test("browser launch without Browserless configuration returns a clear error and creates no session", async () => {
-  await withManager({ SESSION_MANAGER_TOKEN: "test-internal-token" }, async (base) => {
+test("local Chromium launch failures return a clear diagnostic and create no session", async () => {
+  const manager = createSessionManager({ env: { PORT: "0", NODE_ENV: "production", CHROMIUM_EXECUTABLE_PATH: "/missing/chromium", SESSION_MANAGER_TOKEN: "test-internal-token" } });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
     const response = await fetch(`${base}/v1/sessions`, {
       method: "POST", headers: jsonHeaders(), body: "{}",
     });
-    assert.equal(response.status, 503);
-    assert.match((await response.json()).error, /BROWSER_WS_ENDPOINT/);
+    assert.equal(response.status, 502);
+    assert.match((await response.json()).error, /Local Chromium launch failed/i);
     const health = await (await fetch(`${base}/health`)).json();
     assert.equal(health.activeSessions, 0);
-  });
+  } finally { await manager.close(); }
 });
 
 test("malformed and oversized request bodies are rejected", async () => {
