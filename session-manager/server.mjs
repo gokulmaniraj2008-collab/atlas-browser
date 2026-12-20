@@ -229,6 +229,62 @@ export function createSessionManager({ env = process.env, connectBrowser = async
       await locator.fill(text, { timeout: ACTION_TIMEOUT_MS });
       return state(session);
     }
+    if (action === "fill") {
+      const selector = String(payload.selector ?? "").trim();
+      const value = String(payload.text ?? "");
+      if (!selector || selector.length > 300 || value.length > 5000) throw new Error("Provide a selector up to 300 characters and text up to 5,000 characters.");
+      const locator = page.locator(selector).first();
+      if (!(await locator.isVisible({ timeout: 3_000 }).catch(() => false))) throw new Error("The requested input is not visible.");
+      const inputType = await locator.getAttribute("type").catch(() => null);
+      const autocomplete = await locator.getAttribute("autocomplete").catch(() => null);
+      const sensitive = inputType === "password" || inputType === "file" || /cc-|current-password|new-password|one-time-code/i.test(autocomplete ?? "");
+      if (inputType === "file") throw new Error("File upload through Atlas is not supported.");
+      if (sensitive && payload.confirmedSensitiveAction !== true) throw Object.assign(new Error("This input appears sensitive. Get explicit user confirmation before filling it."), { code: "CONFIRMATION_REQUIRED" });
+      await locator.fill(value, { timeout: ACTION_TIMEOUT_MS });
+      return state(session);
+    }
+    if (action === "wait") {
+      const selector = String(payload.selector ?? "").trim();
+      const timeout = Math.max(250, Math.min(15_000, Number(payload.timeoutMs ?? 5_000)));
+      if (!selector || selector.length > 300) throw new Error("Provide a selector up to 300 characters.");
+      await page.locator(selector).first().waitFor({ state: payload.state === "hidden" ? "hidden" : "visible", timeout });
+      return state(session);
+    }
+    if (action === "press") {
+      const key = String(payload.key ?? "").trim();
+      const selector = String(payload.selector ?? "").trim();
+      if (!key || key.length > 40 || selector.length > 300) throw new Error("Provide a valid keyboard key and optional selector.");
+      if (selector) {
+        const locator = page.locator(selector).first();
+        if (!(await locator.isVisible({ timeout: 3_000 }).catch(() => false))) throw new Error("The keyboard target is not visible.");
+        await locator.press(key, { timeout: ACTION_TIMEOUT_MS });
+      } else {
+        await page.keyboard.press(key);
+      }
+      return state(session);
+    }
+    if (action === "hover") {
+      const selector = String(payload.selector ?? "").trim();
+      const text = String(payload.text ?? "").trim();
+      if ((!selector && !text) || selector.length > 300 || text.length > 300) throw new Error("Provide a short visible selector or exact visible text target.");
+      const locator = selector ? page.locator(selector).first() : page.getByText(text, { exact: true }).first();
+      if (!(await locator.isVisible({ timeout: 3_000 }).catch(() => false))) throw new Error("The requested hover target is not visible.");
+      await locator.hover({ timeout: ACTION_TIMEOUT_MS });
+      return state(session);
+    }
+    if (action === "extract") {
+      const selector = String(payload.selector ?? "body").trim() || "body";
+      if (selector.length > 300) throw new Error("Extraction selector must be 300 characters or fewer.");
+      const locator = page.locator(selector).first();
+      if (!(await locator.count())) throw new Error("The extraction target was not found.");
+      const text = (await locator.innerText({ timeout: ACTION_TIMEOUT_MS }).catch(() => "")).replace(/\\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS);
+      const links = await locator.locator("a[href]").evaluateAll((nodes) => nodes.slice(0, 100).map((node) => ({ title: (node.textContent || "").trim().slice(0, 200), url: node.href }))).catch(() => []);
+      const safeLinks = [];
+      for (const item of links) {
+        try { const url = await validatePublicUrl(String(item.url)); safeLinks.push({ title: String(item.title || "").trim(), url: url.href }); } catch { /* Ignore unsafe or non-web links. */ }
+      }
+      return { ...(await state(session)), extractedText: text, links: safeLinks };
+    }
     if (action === "scroll") {
       const deltaX = Math.max(-3000, Math.min(3000, Number(payload.deltaX ?? 0)));
       const deltaY = Math.max(-3000, Math.min(3000, Number(payload.deltaY ?? 600)));
