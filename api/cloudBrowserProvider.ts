@@ -1,0 +1,152 @@
+import type {
+  BrowserPrincipal, BrowserProvider, ProviderAction, ProviderActionResult,
+  ProviderCapabilities, ProviderObservation, ProviderSession, ProviderTab,
+} from './provider-contract.js';
+
+type ManagerResponse = Record<string, any>;
+type SessionCredential = { token: string; ownerId: string; expiresAt: string | null };
+
+function failed(code: string, message: string, retryable = false): ProviderActionResult<never> {
+  return { ok: false, verified: false, error: { code, message, retryable } };
+}
+function trusted(principal: BrowserPrincipal): void {
+  if (!principal.userId.trim() || !principal.requestId.trim()) throw new Error('A verified user principal and request ID are required.');
+}
+
+/** Hosted Render/Playwright adapter. Session access tokens stay server-side in
+ * memory and are never returned through the provider-neutral interface. */
+export class CloudBrowserProvider implements BrowserProvider {
+  readonly id = 'cloud' as const;
+  private readonly credentials = new Map<string, SessionCredential>();
+
+  async capabilities(principal: BrowserPrincipal): Promise<ProviderCapabilities> {
+    trusted(principal);
+    return {
+      tabs: true, screenshots: true, pageInspection: true,
+      accessibilitySnapshot: false, uploads: true, downloads: true,
+      persistentProfile: false, remoteExecution: true, maxUploadBytes: 3 * 1024 * 1024,
+    };
+  }
+
+  private config(): { base: URL; token: string } {
+    const raw = process.env.SESSION_MANAGER_URL;
+    const token = process.env.SESSION_MANAGER_TOKEN;
+    if (!raw || !token) throw new Error('Cloud browser is not configured: SESSION_MANAGER_URL and SESSION_MANAGER_TOKEN are required.');
+    const base = new URL(raw);
+    if (base.protocol !== 'https:') throw new Error('SESSION_MANAGER_URL must use HTTPS.');
+    return { base, token };
+  }
+
+  private async request(principal: BrowserPrincipal, path: string, method: 'POST' | 'DELETE', body: Record<string, unknown>): Promise<ManagerResponse> {
+    trusted(principal);
+    const { base, token } = this.config();
+    const response = await fetch(new URL(path, base), {
+      method,
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+        'x-atlas-owner': principal.userId,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(25_000),
+    });
+    const data = await response.json().catch(() => ({})) as ManagerResponse;
+    if (!response.ok) {
+      const error = new Error(String(data.error || 'Cloud browser request failed with HTTP ' + response.status)) as Error & { status?: number; code?: string };
+      error.status = response.status;
+      error.code = String(data.code || 'CLOUD_BROWSER_ERROR');
+      throw error;
+    }
+    return data;
+  }
+
+  private credential(principal: BrowserPrincipal, sessionId: string): SessionCredential {
+    const value = this.credentials.get(sessionId);
+    if (!value || value.ownerId !== principal.userId) throw new Error('Cloud session is unavailable to this user; create a new session.');
+    return value;
+  }
+
+  private async action(principal: BrowserPrincipal, sessionId: string, name: string, payload: Record<string, unknown> = {}): Promise<ManagerResponse> {
+    const credential = this.credential(principal, sessionId);
+    return this.request(principal, '/v1/sessions/' + encodeURIComponent(sessionId) + '/actions', 'POST', {
+      sessionToken: credential.token, action: name, payload,
+    });
+  }
+
+  async createSession(principal: BrowserPrincipal, options?: { startUrl?: string }): Promise<ProviderActionResult<ProviderSession>> {
+    try {
+      const data = await this.request(principal, '/v1/sessions', 'POST', options?.startUrl ? { url: options.startUrl } : {});
+      if (!data.sessionId || !data.sessionToken) return failed('INVALID_MANAGER_RESPONSE', 'Cloud session manager did not return session credentials.');
+      const expiresAt = typeof data.expiresAt === 'string' ? data.expiresAt : null;
+      this.credentials.set(String(data.sessionId), { token: String(data.sessionToken), ownerId: principal.userId, expiresAt });
+      return { ok: true, verified: true, result: {
+        sessionId: String(data.sessionId), provider: 'cloud',
+        createdAt: new Date().toISOString(), expiresAt,
+      } };
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      return failed((error as { code?: string }).code || 'CLOUD_SESSION_CREATE_FAILED', error instanceof Error ? error.message : 'Could not create cloud session.', status === 429 || !status || status >= 500);
+    }
+  }
+
+  async closeSession(principal: BrowserPrincipal, sessionId: string): Promise<ProviderActionResult<{ closed: boolean }>> {
+    try {
+      const credential = this.credential(principal, sessionId);
+      await this.request(principal, '/v1/sessions/' + encodeURIComponent(sessionId), 'DELETE', { sessionToken: credential.token });
+      this.credentials.delete(sessionId);
+      return { ok: true, verified: true, result: { closed: true } };
+    } catch (error) {
+      return failed('CLOUD_SESSION_CLOSE_FAILED', error instanceof Error ? error.message : 'Could not close cloud session.', true);
+    }
+  }
+
+  async listTabs(principal: BrowserPrincipal, sessionId: string): Promise<ProviderActionResult<{ tabs: ProviderTab[]; activeTabId: string | null }>> {
+    try {
+      const data = await this.action(principal, sessionId, 'state');
+      const tabs = Array.isArray(data.tabs) ? data.tabs.map((tab: ManagerResponse) => ({
+        tabId: String(tab.tabId), url: String(tab.url || ''), title: String(tab.title || ''),
+        active: tab.active === true, loading: false,
+      })) : [];
+      return { ok: true, verified: true, result: { tabs, activeTabId: typeof data.activeTabId === 'string' ? data.activeTabId : null } };
+    } catch (error) {
+      return failed('CLOUD_TABS_FAILED', error instanceof Error ? error.message : 'Could not list cloud tabs.', true);
+    }
+  }
+
+  async navigate(principal: BrowserPrincipal, sessionId: string, _tabId: string | undefined, url: string): Promise<ProviderActionResult<{ url: string; title: string }>> {
+    try {
+      const data = await this.action(principal, sessionId, 'navigate', { url });
+      return { ok: true, verified: data.actionStatus === 'ok', result: { url: String(data.currentUrl || url), title: String(data.title || '') } };
+    } catch (error) {
+      return failed('CLOUD_NAVIGATION_FAILED', error instanceof Error ? error.message : 'Cloud navigation failed.', true);
+    }
+  }
+
+  async observe(principal: BrowserPrincipal, sessionId: string): Promise<ProviderActionResult<ProviderObservation>> {
+    try {
+      const data = await this.action(principal, sessionId, 'state');
+      return { ok: true, verified: data.actionStatus === 'ok', result: {
+        url: String(data.currentUrl || ''), title: String(data.title || ''),
+        textExcerpt: String(data.pageText || '').slice(0, 12_000),
+        observedAt: new Date().toISOString(),
+      } };
+    } catch (error) {
+      return failed('CLOUD_OBSERVATION_FAILED', error instanceof Error ? error.message : 'Cloud observation failed.', true);
+    }
+  }
+
+  async execute(principal: BrowserPrincipal, sessionId: string, _tabId: string | undefined, action: ProviderAction): Promise<ProviderActionResult> {
+    const allowed = new Set(['back', 'forward', 'reload', 'state', 'screenshot', 'click', 'type', 'fill', 'wait', 'select', 'upload', 'download', 'setViewport', 'press', 'hover', 'extract', 'scroll', 'newTab', 'switchTab', 'closeTab', 'youtubePlay']);
+    if (!allowed.has(action.name)) return failed('UNSUPPORTED_ACTION', 'The cloud provider does not implement action: ' + action.name);
+    const args = { ...action.args };
+    if (action.approval?.approved === true) args.confirmedSensitiveAction = true;
+    else if ('confirmedSensitiveAction' in args) args.confirmedSensitiveAction = false;
+    try {
+      const data = await this.action(principal, sessionId, action.name, args);
+      return { ok: true, verified: data.actionStatus === 'ok', result: data };
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      return failed((error as { code?: string }).code || 'CLOUD_ACTION_FAILED', error instanceof Error ? error.message : 'Cloud browser action failed.', status === 429 || !status || status >= 500);
+    }
+  }
+}
