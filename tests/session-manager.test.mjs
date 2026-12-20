@@ -48,7 +48,7 @@ test("missing internal secret returns an explicit setup error", async () => {
 });
 
 test("local Chromium launch failures return a clear diagnostic and create no session", async () => {
-  const manager = createSessionManager({ env: { PORT: "0", NODE_ENV: "production", CHROMIUM_EXECUTABLE_PATH: "/missing/chromium", SESSION_MANAGER_TOKEN: "test-internal-token" } });
+  const manager = createSessionManager({ env: { PORT: "0", SESSION_MANAGER_TOKEN: "test-internal-token" }, connectBrowser: async () => { throw new Error("test binary unavailable"); } });
   const address = await manager.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;
   try {
