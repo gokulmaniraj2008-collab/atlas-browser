@@ -120,6 +120,8 @@ class FakePage {
   async title() { return this.heading; }
   async goto(url) { this.address = url; this.heading = new URL(url).hostname; }
   async reload() { this.heading += " refreshed"; }
+  async waitForLoadState() {}
+  async evaluate() { return "complete"; }
   async goBack() { return null; }
   async goForward() { return null; }
   async screenshot(options = {}) { this.lastScreenshot = options; return Buffer.from("fake-image"); }
@@ -331,5 +333,55 @@ test("session capability isolates owners, supports real action dispatch and clos
     assert.equal(closed.status, 200);
     assert.equal(fakeBrowser.closeCount, 1);
     assert.equal((await (await fetch(`${base}/health`)).json()).activeSessions, 0);
+  } finally { await manager.close(); }
+});
+
+
+test("reload tolerates slow DOMContentLoaded after navigation commits", async () => {
+  const fakeBrowser = new FakeBrowser();
+  const page = fakeBrowser.context.pages()[0];
+  page.reload = async () => { page.address = "https://example.com/reloaded"; };
+  page.waitForLoadState = async (_state, options) => {
+    if (options?.timeout === 5_000) throw new Error("Timeout 5000ms exceeded");
+  };
+  const manager = createSessionManager({ env: { SESSION_MANAGER_TOKEN: "test-internal-token" }, connectBrowser: async () => fakeBrowser });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = "http://127.0.0.1:" + address.port;
+  try {
+    const session = await (await fetch(base + "/v1/sessions", { method: "POST", headers: jsonHeaders(), body: "{}" })).json();
+    const response = await fetch(base + "/v1/sessions/" + session.sessionId + "/actions", {
+      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ sessionToken: session.sessionToken, action: "reload" }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.reloadCompleted, true);
+    assert.equal(result.reloadStatus, "loaded-with-timeout");
+    assert.match(result.currentUrl, /reloaded/);
+  } finally { await manager.close(); }
+});
+
+test("browser routing permits embedded data and blob resources but blocks private network URLs", async () => {
+  let routeHandler;
+  const fakeBrowser = new FakeBrowser();
+  fakeBrowser.context.route = async (_pattern, handler) => { routeHandler = handler; };
+  const manager = createSessionManager({ env: { SESSION_MANAGER_TOKEN: "test-internal-token" }, connectBrowser: async () => fakeBrowser });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = "http://127.0.0.1:" + address.port;
+  const makeRoute = (url) => ({
+    request: () => ({ url: () => url }), continued: false, aborted: false,
+    async continue() { this.continued = true; }, async abort() { this.aborted = true; },
+  });
+  try {
+    const session = await (await fetch(base + "/v1/sessions", { method: "POST", headers: jsonHeaders(), body: "{}" })).json();
+    assert.ok(session.sessionId);
+    const dataRoute = makeRoute("data:text/plain,hello");
+    await routeHandler(dataRoute);
+    assert.equal(dataRoute.continued, true);
+    const blobRoute = makeRoute("blob:https://example.com/123");
+    await routeHandler(blobRoute);
+    assert.equal(blobRoute.continued, true);
+    const privateRoute = makeRoute("http://127.0.0.1/private");
+    await routeHandler(privateRoute);
+    assert.equal(privateRoute.aborted, true);
   } finally { await manager.close(); }
 });
