@@ -131,7 +131,7 @@ function visibleState(session) {
   });
 }
 
-export function createSessionManager({ env = process.env, connectBrowser = (endpoint) => chromium.connectOverCDP(endpoint, { timeout: 15_000 }), now = () => Date.now() } = {}) {
+export function createSessionManager({ env = process.env, connectBrowser = () => chromium.launch({ headless: true, executablePath: env.CHROMIUM_EXECUTABLE_PATH || "/usr/bin/chromium", timeout: 30_000, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-zygote"] }), now = () => Date.now() } = {}) {
   const sessions = new Map();
   const sessionTtlMs = Math.min(MAX_TTL_MS, Math.max(60_000, Number(env.BROWSER_SESSION_TTL_MS || DEFAULT_TTL_MS)));
   const maxSessions = Math.min(16, Math.max(1, Number(env.BROWSER_MAX_SESSIONS || DEFAULT_MAX_SESSIONS)));
@@ -146,18 +146,14 @@ export function createSessionManager({ env = process.env, connectBrowser = (endp
   }
 
   async function makeSession(owner) {
-    const endpoint = env.BROWSER_WS_ENDPOINT;
-    if (!endpoint) throw Object.assign(new Error("Browserless is not configured on the Render session manager. Set BROWSER_WS_ENDPOINT as a server-side secret."), { status: 503 });
-    let parsed;
-    try { parsed = new URL(endpoint); } catch { throw Object.assign(new Error("BROWSER_WS_ENDPOINT must be a valid secure WebSocket URL."), { status: 503 }); }
-    if (parsed.protocol !== "wss:") throw Object.assign(new Error("BROWSER_WS_ENDPOINT must use secure wss:// transport."), { status: 503 });
+
     if (sessions.size >= maxSessions) throw Object.assign(new Error("Browser session capacity is full. Close an unused session or try later."), { status: 429 });
     const ownerHash = createHash("sha256").update(owner).digest("hex");
     const owned = [...sessions.values()].filter((session) => session.ownerHash === ownerHash).length;
     if (owned >= maxPerOwner) throw Object.assign(new Error("This client has reached its active browser session limit."), { status: 429 });
     let browser;
     try {
-      browser = await connectBrowser(endpoint);
+      browser = await connectBrowser();
       const context = browser.contexts()[0] ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: false });
       await context.route("**/*", async (route) => {
         try { await validatePublicUrl(route.request().url()); await route.continue(); }
@@ -177,7 +173,7 @@ export function createSessionManager({ env = process.env, connectBrowser = (endp
       return { session, accessToken };
     } catch (error) {
       await browser?.close().catch(() => undefined);
-      throw browserProviderFailure(error, endpoint);
+      throw Object.assign(new Error(`Local Chromium launch failed: ${safeMessage(error)}`), { status: 502, code: "LOCAL_CHROMIUM_LAUNCH_FAILED" });
     }
   }
 
@@ -325,7 +321,7 @@ export function createSessionManager({ env = process.env, connectBrowser = (endp
   async function handle(req, res) {
     const url = new URL(req.url, "http://localhost");
     if (req.method === "GET" && url.pathname === "/health") {
-      json(res, 200, { ok: true, name: "atlas-browser-session-manager", providerConfigured: Boolean(env.BROWSER_WS_ENDPOINT), serviceTokenConfigured: Boolean(env.SESSION_MANAGER_TOKEN), activeSessions: sessions.size, maxSessions, ttlMs: sessionTtlMs, state: shuttingDown ? "shutting-down" : "ready" });
+      json(res, 200, { ok: true, name: "atlas-browser-session-manager", providerConfigured: true, browserMode: "local-chromium", serviceTokenConfigured: Boolean(env.SESSION_MANAGER_TOKEN), activeSessions: sessions.size, maxSessions, ttlMs: sessionTtlMs, state: shuttingDown ? "shutting-down" : "ready" });
       return;
     }
     if (!["POST", "DELETE"].includes(req.method ?? "")) { json(res, 405, { error: "Method not allowed." }); return; }
@@ -362,7 +358,7 @@ export function createSessionManager({ env = process.env, connectBrowser = (endp
       json(res, 405, { error: "Method not allowed for this route." });
     } catch (error) {
       const status = error.status ?? (error.code === "CONFIRMATION_REQUIRED" ? 403 : 400);
-      json(res, status, { error: safeMessage(error, env.BROWSER_WS_ENDPOINT), code: error.code });
+      json(res, status, { error: safeMessage(error), code: error.code });
     }
   }
 
