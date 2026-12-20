@@ -144,6 +144,7 @@ export function createSessionManager({ env = process.env, connectBrowser = async
         id, ownerHash, accessHash: createHash("sha256").update(accessToken).digest("hex"),
         browser, context, activePage: page, pageIds: new Map([[page, randomUUID()]]),
         createdAt: now(), lastActivity: now(), expiresAt: now() + sessionTtlMs,
+        maxExpiresAt: now() + MAX_TTL_MS,
         actionCount: 0, actionWindowAt: now(), closed: false,
       };
       sessions.set(id, session);
@@ -170,6 +171,7 @@ export function createSessionManager({ env = process.env, connectBrowser = async
     if (session.actionCount >= 60) throw Object.assign(new Error("Browser action rate limit reached. Wait one minute and retry."), { status: 429 });
     session.actionCount += 1;
     session.lastActivity = now();
+    session.expiresAt = Math.min(session.maxExpiresAt, session.lastActivity + sessionTtlMs);
     return session;
   }
 
