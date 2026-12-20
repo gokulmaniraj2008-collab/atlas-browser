@@ -35,16 +35,16 @@ function result(data: any, text = "Browser action completed.") {
 
 function fail(error: unknown) {
   const raw = error instanceof Error ? error.message : String(error ?? "Browser action failed.");
-  const status = raw.match(/(?:unexpected response|response)\\D{0,20}(401|403|404|429|5\\d{2})\\b/i)?.[1]
-    ?? raw.match(/\\b(401|403|404|429|5\\d{2})\\s+(?:Unauthorized|Forbidden|Not Found|Too Many Requests|Bad Gateway|Service Unavailable)/i)?.[1];
+  const status = raw.match(/\\b(401|403|404|410|429|5\\d{2})\\b/)?.[1];
   const code = Number(status);
   let message = raw;
-  if (code === 401) message = "Browser provider authentication failed (HTTP 401). The browser provider rejected the WebSocket handshake before Chromium started. Verify the Browserless token is active, the endpoint region matches your account, and BROWSER_WS_ENDPOINT includes ?token=YOUR_API_KEY. Do not share the token.";
-  else if (code === 403) message = "Browser provider denied access (HTTP 403). Check Browserless account permissions, token restrictions, and plan status.";
-  else if (code === 404) message = "Browser provider endpoint not found (HTTP 404). Use the Playwright/CDP WebSocket endpoint from Browserless, not its REST API URL.";
-  else if (code === 429) message = "Browser provider rate/concurrency limit reached (HTTP 429). Close unused sessions or check the Browserless plan limit.";
-  else if (/timeout|timed out/i.test(raw)) message = "Browser provider connection timed out. Check provider availability, region, and account capacity.";
-  else message = raw.replace(/wss?:\/\/[^\s)"']+/gi, "[browser endpoint]").slice(0, 500);
+  if (code === 401) message = "Atlas session manager authentication failed (HTTP 401). Check the server-to-server SESSION_MANAGER_TOKEN configuration.";
+  else if (code === 403) message = "Atlas denied access to this browser session (HTTP 403). Verify that the session belongs to this client and that its session token is correct.";
+  else if (code === 404 || code === 410) message = "This Atlas browser session was not found or has expired. Launch a new browser session and retry.";
+  else if (code === 429) message = "Atlas browser capacity or action rate limit reached. Close unused sessions or wait before retrying.";
+  else if (code >= 500) message = "Atlas session manager or local Chromium returned a server error (HTTP " + code + "). Check the Render service health and logs.";
+  else if (/timeout|timed out/i.test(raw)) message = "The Atlas browser action timed out. Check Render session-manager health and retry the action.";
+  else message = raw.replace(/wss?:\\/\\/[^\\s)"']+/gi, "[redacted browser endpoint]").slice(0, 500);
   return { isError: true, content: [{ type: "text" as const, text: message }] };
 }
 
