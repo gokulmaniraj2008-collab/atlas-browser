@@ -94,7 +94,8 @@ class FakePage {
   async reload() { this.heading += " refreshed"; }
   async goBack() { return null; }
   async goForward() { return null; }
-  async screenshot() { return Buffer.from("fake-image"); }
+  async screenshot(options = {}) { this.lastScreenshot = options; return Buffer.from("fake-image"); }
+  async setViewportSize(size) { this.viewport = size; }
   locator(selector) {
     const page = this;
     const locator = {
@@ -108,6 +109,8 @@ class FakePage {
       waitFor: async (options) => { page.lastWait = options; },
       press: async (key) => { page.lastKey = key; },
       hover: async () => { page.lastHover = selector; },
+      selectOption: async (value) => { page.lastSelected = value; },
+      screenshot: async () => Buffer.from("fake-element-image"),
       locator: () => ({ evaluateAll: async () => [] }),
     };
     return locator;
@@ -160,6 +163,35 @@ test("browser fill, wait, keyboard, hover and extraction actions are dispatched"
     const extracted = await action("extract", { selector: "body" });
     assert.match(extracted.extractedText, /Visible content at/);
     assert.deepEqual(extracted.links, []);
+  } finally { await manager.close(); }
+});
+
+test("browser supports full-page and element screenshots, dropdowns and mobile viewports", async () => {
+  const fakeBrowser = new FakeBrowser();
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token" },
+    connectBrowser: async () => fakeBrowser,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const session = await (await fetch(`${base}/v1/sessions`, { method: "POST", headers: jsonHeaders(), body: "{}" })).json();
+    const action = async (name, payload = {}) => {
+      const response = await fetch(`${base}/v1/sessions/${session.sessionId}/actions`, {
+        method: "POST", headers: jsonHeaders(), body: JSON.stringify({ sessionToken: session.sessionToken, action: name, payload }),
+      });
+      if (response.status !== 200) throw new Error(await response.text());
+      return response.json();
+    };
+    const full = await action("screenshot", { fullPage: true });
+    assert.equal(full.screenshotMode, "full-page");
+    const element = await action("screenshot", { selector: "main" });
+    assert.equal(element.screenshotMode, "element");
+    await action("select", { selector: "select[name=sort]", value: "newest" });
+    assert.equal(fakeBrowser.context.pages()[0].lastSelected, "newest");
+    const mobile = await action("setViewport", { width: 390, height: 844 });
+    assert.deepEqual(mobile.viewport, { width: 390, height: 844 });
+    assert.deepEqual(fakeBrowser.context.pages()[0].viewport, { width: 390, height: 844 });
   } finally { await manager.close(); }
 });
 
