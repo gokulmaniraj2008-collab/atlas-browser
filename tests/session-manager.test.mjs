@@ -163,7 +163,7 @@ test("browser fill, wait, keyboard, hover and extraction actions are dispatched"
     assert.equal(fakeBrowser.context.pages()[0].lastHover, "button.menu");
     const extracted = await action("extract", { selector: "body" });
     assert.match(extracted.extractedText, /Visible content at/);
-    assert.equal(extracted.metadata.title, "about:blank");
+    assert.equal(extracted.metadata.title, "New tab");
     assert.deepEqual(extracted.links, []);
     assert.deepEqual(extracted.structuredData, []);
   } finally { await manager.close(); }
