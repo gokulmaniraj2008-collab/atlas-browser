@@ -259,7 +259,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       if (sensitive && payload.confirmedSensitiveAction !== true) {
         throw Object.assign(new Error("This page control may submit a login, payment, download, or account change. Confirm the action in Atlas tools before clicking."), { code: "CONFIRMATION_REQUIRED" });
       }
-      await page.mouse.click(x, y, { timeout: ACTION_TIMEOUT_MS });
+      await page.mouse.click(x, y);
       return state(session);
     }
     if (action === "keyboardType") {
