@@ -216,7 +216,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       browser = await connectBrowser();
       console.log(JSON.stringify({ event: "atlas.session.browser_connect.ready" }));
       const existingContext = browser.contexts()[0];
-      const context = existingContext ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: false });
+      const context = existingContext ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
       console.log(JSON.stringify({ event: "atlas.session.context.ready", reused: Boolean(existingContext) }));
       await installPublicUrlGuard(context);
       console.log(JSON.stringify({ event: "atlas.session.routing.ready" }));
