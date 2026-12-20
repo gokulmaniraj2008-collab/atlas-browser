@@ -113,8 +113,9 @@ export class CloudBrowserProvider implements BrowserProvider {
     }
   }
 
-  async navigate(principal: BrowserPrincipal, sessionId: string, _tabId: string | undefined, url: string): Promise<ProviderActionResult<{ url: string; title: string }>> {
+  async navigate(principal: BrowserPrincipal, sessionId: string, tabId: string | undefined, url: string): Promise<ProviderActionResult<{ url: string; title: string }>> {
     try {
+      if (tabId) await this.action(principal, sessionId, 'switchTab', { tabId });
       const data = await this.action(principal, sessionId, 'navigate', { url });
       return { ok: true, verified: data.actionStatus === 'ok', result: { url: String(data.currentUrl || url), title: String(data.title || '') } };
     } catch (error) {
@@ -122,8 +123,9 @@ export class CloudBrowserProvider implements BrowserProvider {
     }
   }
 
-  async observe(principal: BrowserPrincipal, sessionId: string): Promise<ProviderActionResult<ProviderObservation>> {
+  async observe(principal: BrowserPrincipal, sessionId: string, tabId?: string): Promise<ProviderActionResult<ProviderObservation>> {
     try {
+      if (tabId) await this.action(principal, sessionId, 'switchTab', { tabId });
       const data = await this.action(principal, sessionId, 'state');
       return { ok: true, verified: data.actionStatus === 'ok', result: {
         url: String(data.currentUrl || ''), title: String(data.title || ''),
@@ -135,13 +137,14 @@ export class CloudBrowserProvider implements BrowserProvider {
     }
   }
 
-  async execute(principal: BrowserPrincipal, sessionId: string, _tabId: string | undefined, action: ProviderAction): Promise<ProviderActionResult> {
+  async execute(principal: BrowserPrincipal, sessionId: string, tabId: string | undefined, action: ProviderAction): Promise<ProviderActionResult> {
     const allowed = new Set(['back', 'forward', 'reload', 'state', 'screenshot', 'click', 'type', 'fill', 'wait', 'select', 'upload', 'download', 'setViewport', 'press', 'hover', 'extract', 'scroll', 'newTab', 'switchTab', 'closeTab', 'youtubePlay']);
     if (!allowed.has(action.name)) return failed('UNSUPPORTED_ACTION', 'The cloud provider does not implement action: ' + action.name);
     const args = { ...action.args };
     if (action.approval?.approved === true) args.confirmedSensitiveAction = true;
     else if ('confirmedSensitiveAction' in args) args.confirmedSensitiveAction = false;
     try {
+      if (tabId && action.name !== 'switchTab') await this.action(principal, sessionId, 'switchTab', { tabId });
       const data = await this.action(principal, sessionId, action.name, args);
       return { ok: true, verified: data.actionStatus === 'ok', result: data };
     } catch (error) {
