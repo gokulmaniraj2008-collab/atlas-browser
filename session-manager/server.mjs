@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { chromium } from "playwright-core";
+import bundledChromium from "@sparticuz/chromium";
 
 const DEFAULT_TTL_MS = 15 * 60_000;
 const MAX_TTL_MS = 60 * 60_000;
@@ -131,7 +132,7 @@ function visibleState(session) {
   });
 }
 
-export function createSessionManager({ env = process.env, connectBrowser = () => chromium.launch({ headless: true, executablePath: env.CHROMIUM_EXECUTABLE_PATH || "/usr/bin/chromium", timeout: 30_000, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-zygote"] }), now = () => Date.now() } = {}) {
+export function createSessionManager({ env = process.env, connectBrowser = async () => chromium.launch({ headless: true, executablePath: await bundledChromium.executablePath(), timeout: 30_000, args: bundledChromium.args }), now = () => Date.now() } = {}) {
   const sessions = new Map();
   const sessionTtlMs = Math.min(MAX_TTL_MS, Math.max(60_000, Number(env.BROWSER_SESSION_TTL_MS || DEFAULT_TTL_MS)));
   const maxSessions = Math.min(16, Math.max(1, Number(env.BROWSER_MAX_SESSIONS || DEFAULT_MAX_SESSIONS)));
