@@ -1,3 +1,44 @@
+import { isIP } from "node:net";
+import { lookup } from "node:dns/promises";
+
+type Address = { address: string; family: number };
+
+function isBlockedAddress(address: string): boolean {
+  const value = address.toLowerCase().split("%", 1)[0];
+  if (isIP(value) === 4) {
+    const [a, b, c] = value.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 192 && b === 0) || (a === 192 && b === 2) ||
+      (a === 198 && (b === 18 || b === 19 || b === 51)) ||
+      (a === 203 && b === 0) || (a === 255 && b === 255) || (a === 192 && b === 88 && c === 99);
+  }
+  if (isIP(value) === 6) {
+    const mapped = value.match(/^::ffff:(\\d+\\.\\d+\\.\\d+\\.\\d+)$/i);
+    if (mapped) return isBlockedAddress(mapped[1]);
+    const first = parseInt(value.split(":")[0] || "0", 16);
+    return !(first >= 0x2000 && first <= 0x3fff) || first === 0x2002 || first === 0x3fff || value.startsWith("ff");
+  }
+  return true;
+}
+
+export async function validatePublicUrl(raw: string): Promise<URL> {
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new Error("Enter a valid public HTTP or HTTPS URL."); }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error("Only public HTTP/HTTPS URLs without embedded credentials are supported.");
+  const hostname = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || hostname.endsWith(".internal")) throw new Error("Private/local addresses are blocked.");
+  if (isIP(hostname)) {
+    if (isBlockedAddress(hostname)) throw new Error("Private/local addresses are blocked.");
+    return url;
+  }
+  let addresses: Address[];
+  try { addresses = await lookup(hostname, { all: true, verbatim: true }); } catch { throw new Error("The page hostname could not be resolved."); }
+  if (!addresses.length || addresses.some(({ address }) => isBlockedAddress(address))) throw new Error("The page hostname resolves to a private or reserved network address.");
+  return url;
+}
+
 const MAX_REQUESTS_PER_MINUTE = 8;
 const RATE_WINDOW_MS = 60_000;
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
