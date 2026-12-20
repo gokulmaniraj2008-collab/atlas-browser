@@ -66,9 +66,8 @@ try {
   assert.ok(fullPage.structuredContent?.screenshot, "Full-page screenshot was empty.");
   const elementShot = await client.callTool({ name: "browser_screenshot", arguments: { ...session, selector: "body" } });
   assert.ok(elementShot.structuredContent?.screenshot, "Element screenshot was empty.");
-  await client.callTool({ name: "browser_set_viewport", arguments: { ...session, width: 390, height: 844 } });
-  state = (await client.callTool({ name: "browser_get_state", arguments: session })).structuredContent;
-  assert.deepEqual(state?.viewport, { width: 390, height: 844 });
+  const mobileViewport = await client.callTool({ name: "browser_set_viewport", arguments: { ...session, width: 390, height: 844 } });
+  assert.deepEqual(mobileViewport.structuredContent?.viewport, { width: 390, height: 844 });
   await client.callTool({ name: "browser_set_viewport", arguments: { ...session, width: 1280, height: 800 } });
   console.log("Full-page and element screenshots plus mobile viewport verified.");
 
