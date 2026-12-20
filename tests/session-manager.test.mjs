@@ -44,13 +44,14 @@ test("Chromium executable extraction is shared and launches are serialized", asy
 });
 
 test("health reports the local Chromium browser mode", async () => {
-  await withManager({ SESSION_MANAGER_TOKEN: "test-internal-token" }, async (base) => {
+  await withManager({ SESSION_MANAGER_TOKEN: "test-internal-token", RENDER_GIT_COMMIT: "test-commit" }, async (base) => {
     const response = await fetch(`${base}/health`);
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.equal(data.ok, true);
     assert.equal(data.providerConfigured, true);
     assert.equal(data.browserMode, "local-chromium");
+    assert.equal(data.commit, "test-commit");
     assert.equal(data.activeSessions, 0);
   });
 });
