@@ -10,6 +10,7 @@ const MAX_TTL_MS = 60 * 60_000;
 const DEFAULT_MAX_SESSIONS = 4;
 const MAX_BODY_BYTES = 64 * 1024;
 const ACTION_TIMEOUT_MS = 15_000;
+const DNS_LOOKUP_TIMEOUT_MS = 4_000;
 const MAX_TEXT_CHARS = 12_000;
 const SENSITIVE_ACTION = /\b(buy|purchase|pay|checkout|place order|submit order|sign in|log in|login|register|create account|delete account|upload|download|transfer|withdraw|save changes|confirm payment)\b/i;
 
@@ -96,7 +97,18 @@ export async function validatePublicUrl(raw) {
     return url;
   }
   let addresses;
-  try { addresses = await lookup(hostname, { all: true, verbatim: true }); } catch { throw new Error("The page hostname could not be resolved."); }
+  let dnsTimer;
+  try {
+    addresses = await Promise.race([
+      lookup(hostname, { all: true, verbatim: true }),
+      new Promise((_, reject) => { dnsTimer = setTimeout(() => reject(new Error("DNS lookup timed out.")), DNS_LOOKUP_TIMEOUT_MS); }),
+    ]);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(/timed out/i.test(reason) ? "The page hostname resolution timed out." : "The page hostname could not be resolved.");
+  } finally {
+    if (dnsTimer) clearTimeout(dnsTimer);
+  }
   if (!addresses.length || addresses.some(({ address }) => blockedIp(address))) throw new Error("The page hostname resolves to a private or reserved network address.");
   return url;
 }
@@ -459,14 +471,18 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       return state(session);
     }
     if (action === "newTab") {
+      console.log(JSON.stringify({ event: "atlas.action.new_tab.started" }));
       const newPage = await session.context.newPage();
+      console.log(JSON.stringify({ event: "atlas.action.new_tab.page_created" }));
       const tabId = randomUUID();
       session.pageIds.set(newPage, tabId);
       session.activePage = newPage;
       if (payload.url) {
         const url = await validatePublicUrl(String(payload.url));
+        console.log(JSON.stringify({ event: "atlas.action.new_tab.url_validated", origin: url.origin }));
         await newPage.goto(url.href, { waitUntil: "commit", timeout: ACTION_TIMEOUT_MS });
         await newPage.waitForLoadState("domcontentloaded", { timeout: 5_000 }).catch(() => undefined);
+        console.log(JSON.stringify({ event: "atlas.action.new_tab.navigation_complete", origin: url.origin }));
       }
       return state(session);
     }
@@ -554,7 +570,10 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
         return;
       }
       if (actionPath && req.method === "POST") {
-        const result = await act(session, String(body.action ?? ""), body.payload ?? {});
+        const action = String(body.action ?? "");
+        console.log(JSON.stringify({ event: "atlas.action.started", action }));
+        const result = await act(session, action, body.payload ?? {});
+        console.log(JSON.stringify({ event: "atlas.action.completed", action }));
         json(res, 200, result);
         return;
       }
