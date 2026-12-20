@@ -192,6 +192,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
   const sessionTtlMs = Math.min(MAX_TTL_MS, Math.max(60_000, Number(env.BROWSER_SESSION_TTL_MS || DEFAULT_TTL_MS)));
   const maxSessions = Math.min(16, Math.max(1, Number(env.BROWSER_MAX_SESSIONS || DEFAULT_MAX_SESSIONS)));
   const maxPerOwner = Math.min(maxSessions, Math.max(1, Number(env.BROWSER_MAX_SESSIONS_PER_CLIENT || 2)));
+  const newTabContextTimeoutMs = Math.max(250, Math.min(10_000, Number(env.BROWSER_NEW_TAB_CONTEXT_TIMEOUT_MS || 5_000)));
   let shuttingDown = false;
 
   async function closeSession(session) {
@@ -492,7 +493,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       let newPage;
       const primaryPagePromise = session.context.newPage();
       try {
-        newPage = await withTimeout(primaryPagePromise, 5_000, "The active Chromium context did not create a tab in time.");
+        newPage = await withTimeout(primaryPagePromise, newTabContextTimeoutMs, "The active Chromium context did not create a tab in time.");
       } catch (error) {
         primaryPagePromise.then((latePage) => latePage.close().catch(() => undefined)).catch(() => undefined);
         console.warn(JSON.stringify({ event: "atlas.action.new_tab.context_fallback", reason: safeMessage(error) }));
