@@ -85,6 +85,26 @@ export function registerBrowserTools(s: any, clientKey: string) {
     ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000), confirmedSensitiveAction: sensitiveFlag,
   }, async (args) => result(await act(args, "type", { selector: args.selector, text: args.text, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Typed into the visible browser field."));
 
+  register(s, "browser_fill", "Fill browser field", "Fill a visible form field using Playwright locator.fill. Credential and sensitive account fields require explicit user confirmation; file uploads are not supported.", {
+    ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000), confirmedSensitiveAction: sensitiveFlag,
+  }, async (args) => result(await act(args, "fill", { selector: args.selector, text: args.text, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Filled the visible browser field."));
+
+  register(s, "browser_wait", "Wait for page element", "Wait for a CSS selector to become visible or hidden, with a bounded timeout.", {
+    ...sessionFields, selector: z.string().min(1).max(300), state: z.enum(["visible", "hidden"]).optional(), timeoutMs: z.number().int().min(250).max(15000).optional(),
+  }, async (args) => result(await act(args, "wait", { selector: args.selector, state: args.state, timeoutMs: args.timeoutMs }), "The requested page element reached its expected state."));
+
+  register(s, "browser_press", "Press keyboard key", "Press a Playwright keyboard key or key combination, optionally focused on a visible selector.", {
+    ...sessionFields, key: z.string().min(1).max(40), selector: z.string().max(300).optional(),
+  }, async (args) => result(await act(args, "press", { key: args.key, selector: args.selector }), "Pressed the requested keyboard key."));
+
+  register(s, "browser_hover", "Hover browser element", "Move the real browser pointer over a visible CSS selector or exact visible text.", {
+    ...sessionFields, selector: z.string().max(300).optional(), text: z.string().max(300).optional(),
+  }, async (args) => result(await act(args, "hover", { selector: args.selector, text: args.text }), "Hovered over the requested visible element."));
+
+  register(s, "browser_extract", "Extract page content", "Extract bounded visible text and safe public links from the active page or a CSS-selected region.", {
+    ...sessionFields, selector: z.string().max(300).optional(),
+  }, async (args) => result(await act(args, "extract", { selector: args.selector }), "Extracted visible page text and safe links."));
+
   register(s, "browser_scroll", "Scroll browser page", "Scroll the active page by bounded vertical and horizontal pixel amounts.", {
     ...sessionFields, deltaX: z.number().int().min(-3000).max(3000).optional(), deltaY: z.number().int().min(-3000).max(3000).optional(),
   }, async (args) => result(await act(args, "scroll", { deltaX: args.deltaX, deltaY: args.deltaY }), "Scrolled the active browser page."));
