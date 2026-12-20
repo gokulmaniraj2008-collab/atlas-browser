@@ -34,6 +34,24 @@ jobs:
         run: npm run build
       - name: Unit, security, session-manager and widget tests
         run: npm test
+      - name: Wait for Render browser engine to become stable
+        shell: bash
+        run: |
+          for attempt in $(seq 1 36); do
+            if curl --fail --silent --show-error https://atlas-browser-g4ah.onrender.com/health >/tmp/atlas-health.json 2>/dev/null; then
+              if grep -q '"state":"ready"' /tmp/atlas-health.json; then
+                echo "Render browser engine is ready."
+                cat /tmp/atlas-health.json
+                sleep 15
+                curl --fail --silent --show-error https://atlas-browser-g4ah.onrender.com/health | grep -q '"state":"ready"'
+                exit 0
+              fi
+            fi
+            echo "Waiting for Render browser engine (attempt $attempt/36)..."
+            sleep 5
+          done
+          echo "Render browser engine did not become healthy in time."
+          exit 1
       - name: Deployed MCP and real Chromium smoke test
         run: npm run test:mcp:smoke
         env:
