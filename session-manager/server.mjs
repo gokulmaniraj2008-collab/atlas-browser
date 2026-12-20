@@ -28,13 +28,23 @@ export function createSerializedChromiumConnector({ getExecutablePath, launchBro
 }
 
 const connectBundledChromium = createSerializedChromiumConnector({
-  getExecutablePath: () => bundledChromium.executablePath(),
-  launchBrowser: (executablePath) => chromium.launch({
-    headless: true,
-    executablePath,
-    timeout: 30_000,
-    args: bundledChromium.args,
-  }),
+  getExecutablePath: async () => {
+    console.log(JSON.stringify({ event: "atlas.chromium.executable_path.started" }));
+    const path = await bundledChromium.executablePath();
+    console.log(JSON.stringify({ event: "atlas.chromium.executable_path.ready" }));
+    return path;
+  },
+  launchBrowser: async (executablePath) => {
+    console.log(JSON.stringify({ event: "atlas.chromium.launch.started" }));
+    const browser = await chromium.launch({
+      headless: true,
+      executablePath,
+      timeout: 30_000,
+      args: bundledChromium.args,
+    });
+    console.log(JSON.stringify({ event: "atlas.chromium.launch.ready" }));
+    return browser;
+  },
 });
 
 function json(res, status, payload) {
@@ -155,8 +165,12 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
     if (owned >= maxPerOwner) throw Object.assign(new Error("This client has reached its active browser session limit."), { status: 429 });
     let browser;
     try {
+      console.log(JSON.stringify({ event: "atlas.session.browser_connect.started" }));
       browser = await connectBrowser();
-      const context = browser.contexts()[0] ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: false });
+      console.log(JSON.stringify({ event: "atlas.session.browser_connect.ready" }));
+      const existingContext = browser.contexts()[0];
+      const context = existingContext ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: false });
+      console.log(JSON.stringify({ event: "atlas.session.context.ready", reused: Boolean(existingContext) }));
       await context.route("**/*", async (route) => {
         const requestUrl = route.request().url();
         if (/^(?:data|blob|about):/i.test(requestUrl)) {
@@ -170,7 +184,9 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
           await route.abort("blockedbyclient");
         }
       });
+      console.log(JSON.stringify({ event: "atlas.session.routing.ready" }));
       const page = context.pages()[0] ?? await context.newPage();
+      console.log(JSON.stringify({ event: "atlas.session.page.ready" }));
       const id = randomUUID();
       const accessToken = randomBytes(32).toString("base64url");
       const session = {
