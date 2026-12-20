@@ -13,6 +13,30 @@ const ACTION_TIMEOUT_MS = 15_000;
 const MAX_TEXT_CHARS = 12_000;
 const SENSITIVE_ACTION = /\b(buy|purchase|pay|checkout|place order|submit order|sign in|log in|login|register|create account|delete account|upload|download|transfer|withdraw|save changes|confirm payment)\b/i;
 
+export function createSerializedChromiumConnector({ getExecutablePath, launchBrowser }) {
+  let executablePathPromise;
+  let launchQueue = Promise.resolve();
+  return async function connect() {
+    if (!executablePathPromise) executablePathPromise = Promise.resolve().then(getExecutablePath);
+    let executablePath;
+    try { executablePath = await executablePathPromise; }
+    catch (error) { executablePathPromise = undefined; throw error; }
+    const launch = launchQueue.then(() => launchBrowser(executablePath));
+    launchQueue = launch.then(() => undefined, () => undefined);
+    return launch;
+  };
+}
+
+const connectBundledChromium = createSerializedChromiumConnector({
+  getExecutablePath: () => bundledChromium.executablePath(),
+  launchBrowser: (executablePath) => chromium.launch({
+    headless: true,
+    executablePath,
+    timeout: 30_000,
+    args: bundledChromium.args,
+  }),
+});
+
 function json(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(body), "cache-control": "no-store", "x-content-type-options": "nosniff" });
@@ -109,7 +133,7 @@ function visibleState(session) {
   });
 }
 
-export function createSessionManager({ env = process.env, connectBrowser = async () => chromium.launch({ headless: true, executablePath: await bundledChromium.executablePath(), timeout: 30_000, args: bundledChromium.args }), now = () => Date.now() } = {}) {
+export function createSessionManager({ env = process.env, connectBrowser = connectBundledChromium, now = () => Date.now() } = {}) {
   const sessions = new Map();
   const sessionTtlMs = Math.min(MAX_TTL_MS, Math.max(60_000, Number(env.BROWSER_SESSION_TTL_MS || DEFAULT_TTL_MS)));
   const maxSessions = Math.min(16, Math.max(1, Number(env.BROWSER_MAX_SESSIONS || DEFAULT_MAX_SESSIONS)));
