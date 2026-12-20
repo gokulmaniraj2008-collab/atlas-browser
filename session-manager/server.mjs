@@ -299,8 +299,17 @@ export function createSessionManager({ env = process.env, connectBrowser = async
       const text = (await locator.innerText({ timeout: ACTION_TIMEOUT_MS }).catch(() => "")).replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS);
       const links = await locator.locator("a[href]").evaluateAll((nodes) => nodes.slice(0, 100).map((node) => ({ title: (node.textContent || "").trim().slice(0, 200), url: node.href }))).catch(() => []);
       const safeLinks = [];
-      for (const item of links) {
-        try { const url = await validatePublicUrl(String(item.url)); safeLinks.push({ title: String(item.title || "").trim(), url: url.href }); } catch { /* Ignore unsafe or non-web links. */ }
+      const checkedOrigins = new Set();
+      for (const item of links.slice(0, 50)) {
+        try {
+          const url = new URL(String(item.url));
+          if (url.username || url.password || !["http:", "https:"].includes(url.protocol)) continue;
+          if (!checkedOrigins.has(url.origin)) {
+            await validatePublicUrl(url.origin);
+            checkedOrigins.add(url.origin);
+          }
+          safeLinks.push({ title: String(item.title || "").trim(), url: url.href });
+        } catch { /* Ignore unsafe, unresolved or non-web links. */ }
       }
       const metadata = {
         title: await page.title().catch(() => ""),
