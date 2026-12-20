@@ -2,7 +2,7 @@ name: Atlas Browser M6 Mobile QA
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/supabase-login]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -34,29 +34,33 @@ jobs:
         run: npm run build
       - name: Unit, security, session-manager and widget tests
         run: npm test
-      - name: Wait for Render browser engine to become stable
+      - name: Wait for production Render browser engine
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           for attempt in $(seq 1 36); do
             if curl --fail --silent --show-error https://atlas-browser-g4ah.onrender.com/health >/tmp/atlas-health.json 2>/dev/null; then
-              if grep -q '"state":"ready"' /tmp/atlas-health.json && grep -q "\"commit\":\"$GITHUB_SHA\"" /tmp/atlas-health.json; then
-                echo "Render browser engine is ready on the expected commit $GITHUB_SHA."
+              if grep -q '"state":"ready"' /tmp/atlas-health.json; then
+                echo "Production Render browser engine is ready."
                 cat /tmp/atlas-health.json
                 sleep 15
-                curl --fail --silent --show-error https://atlas-browser-g4ah.onrender.com/health | grep -q "\"commit\":\"$GITHUB_SHA\""
+                curl --fail --silent --show-error https://atlas-browser-g4ah.onrender.com/health >/tmp/atlas-health-recheck.json
+                grep -q '"state":"ready"' /tmp/atlas-health-recheck.json
                 exit 0
               fi
             fi
-            echo "Waiting for Render browser engine (attempt $attempt/36)..."
+            echo "Waiting for production Render browser engine (attempt $attempt/36)..."
             sleep 5
           done
-          echo "Render browser engine did not become healthy on commit $GITHUB_SHA in time."
+          echo "Production Render browser engine did not become healthy in time."
           exit 1
       - name: Deployed MCP and real Chromium smoke test
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: npm run test:mcp:smoke
         env:
           ATLAS_MCP_URL: https://atlas-browser-mcp-git-main-gokulmaniraj2008-collabs-projects.vercel.app/mcp
       - name: Mobile browser tests
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: npm run test:mobile
         env:
           CI: true

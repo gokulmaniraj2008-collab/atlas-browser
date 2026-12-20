@@ -211,9 +211,11 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       console.log(JSON.stringify({ event: "atlas.session.browser_connect.started" }));
       browser = await connectBrowser();
       console.log(JSON.stringify({ event: "atlas.session.browser_connect.ready" }));
-      const existingContext = browser.contexts()[0];
-      const context = existingContext ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
-      console.log(JSON.stringify({ event: "atlas.session.context.ready", reused: Boolean(existingContext) }));
+      // Never reuse Chromium's default/existing context: sessions belong to
+      // different authenticated users and must not share cookies, localStorage,
+      // open tabs, or page state.
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+      console.log(JSON.stringify({ event: "atlas.session.context.ready", reused: false }));
       await installPublicUrlGuard(context);
       console.log(JSON.stringify({ event: "atlas.session.routing.ready" }));
       const page = context.pages()[0] ?? await context.newPage();
