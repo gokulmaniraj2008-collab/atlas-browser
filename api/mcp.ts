@@ -13,7 +13,7 @@ const uri = "ui://atlas/browser-v1.html";
 const strip = (s:string) => s.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ").trim().slice(0,12000);
 function publicUrl(value:string){const u=new URL(value);if(!["http:","https:"].includes(u.protocol)||u.username||u.password)throw new Error("Only public HTTP/HTTPS URLs are supported.");const h=u.hostname.toLowerCase();if(h==="localhost"||h.endsWith(".localhost")||h.endsWith(".local")||/^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h))throw new Error("Private/local addresses are blocked.");return u;}
 function uniqueResults(results:any[]){const seen=new Set<string>();const clean:any[]=[];for(const item of results){try{const url=publicUrl(String(item.url)).toString();const key=new URL(url);key.hash="";const normalized=key.toString();if(seen.has(normalized)||!String(item.title??"").trim())continue;seen.add(normalized);clean.push({title:String(item.title).trim().slice(0,300),url,snippet:String(item.snippet??"").trim().slice(0,1200)});if(clean.length>=8)break;}catch{/* Ignore invalid provider rows. */}}return clean;}
-async function authenticateMcp(req: VercelRequest): Promise<string> {
+export async function authenticateMcp(req: VercelRequest, fetchImpl: typeof fetch = fetch): Promise<string> {
   const supabaseUrl = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
   if (!supabaseUrl || !anonKey) throw new Error("Atlas MCP authentication is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY.");
@@ -23,7 +23,7 @@ async function authenticateMcp(req: VercelRequest): Promise<string> {
   const header = req.headers.authorization || "";
   const match = /^Bearer\\s+(.+)$/i.exec(header);
   if (!match || match[1].length > 8192) throw new Error("Sign in to Atlas Browser and provide a Supabase access token.");
-  const response = await fetch(new URL("/auth/v1/user", base), {
+  const response = await fetchImpl(new URL("/auth/v1/user", base), {
     headers: { apikey: anonKey, Authorization: `Bearer ${match[1]}` },
     signal: AbortSignal.timeout(8000),
     cache: "no-store",
