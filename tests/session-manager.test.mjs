@@ -165,12 +165,31 @@ class FakeContext {
   async route() {}
 }
 class FakeBrowser {
-  constructor() { this.context = new FakeContext(); this.closeCount = 0; this.listeners = {}; }
-  contexts() { return [this.context]; }
-  async newContext() { return this.context; }
+  constructor() { this.context = new FakeContext(); this.contextList = [this.context]; this.closeCount = 0; this.listeners = {}; }
+  contexts() { return this.contextList; }
+  async newContext() { this.context = new FakeContext(); this.contextList.push(this.context); return this.context; }
   on(event, callback) { this.listeners[event] = callback; }
   async close() { this.closeCount += 1; }
 }
+
+test("each authenticated browser session receives a fresh isolated Chromium context", async () => {
+  const fakeBrowser = new FakeBrowser();
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token" },
+    connectBrowser: async () => fakeBrowser,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const launch = () => fetch(`${base}/v1/sessions`, { method: "POST", headers: jsonHeaders(), body: "{}" });
+    const first = await launch();
+    const second = await launch();
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 201);
+    assert.equal(fakeBrowser.contextList.length, 3); // default + one context per session
+    assert.notEqual(fakeBrowser.contextList[1], fakeBrowser.contextList[2]);
+  } finally { await manager.close(); }
+});
 
 test("browser fill, wait, keyboard, hover and extraction actions are dispatched", async () => {
   const fakeBrowser = new FakeBrowser();
@@ -346,10 +365,15 @@ test("session capability isolates owners, supports real action dispatch and clos
 
 test("reload tolerates slow DOMContentLoaded after navigation commits", async () => {
   const fakeBrowser = new FakeBrowser();
-  const page = fakeBrowser.context.pages()[0];
-  page.reload = async () => { page.address = "https://example.com/reloaded"; };
-  page.waitForLoadState = async (_state, options) => {
-    if (options?.timeout === 5_000) throw new Error("Timeout 5000ms exceeded");
+  fakeBrowser.newContext = async () => {
+    fakeBrowser.context = new FakeContext();
+    fakeBrowser.contextList.push(fakeBrowser.context);
+    const page = fakeBrowser.context.pages()[0];
+    page.reload = async () => { page.address = "https://example.com/reloaded"; };
+    page.waitForLoadState = async (_state, options) => {
+      if (options?.timeout === 5_000) throw new Error("Timeout 5000ms exceeded");
+    };
+    return fakeBrowser.context;
   };
   const manager = createSessionManager({ env: { SESSION_MANAGER_TOKEN: "test-internal-token" }, connectBrowser: async () => fakeBrowser });
   const address = await manager.listen(0, "127.0.0.1");
@@ -370,7 +394,12 @@ test("reload tolerates slow DOMContentLoaded after navigation commits", async ()
 test("browser routing permits embedded data and blob resources but blocks private network URLs", async () => {
   let routeHandler;
   const fakeBrowser = new FakeBrowser();
-  fakeBrowser.context.route = async (_pattern, handler) => { routeHandler = handler; };
+  fakeBrowser.newContext = async () => {
+    fakeBrowser.context = new FakeContext();
+    fakeBrowser.contextList.push(fakeBrowser.context);
+    fakeBrowser.context.route = async (_pattern, handler) => { routeHandler = handler; };
+    return fakeBrowser.context;
+  };
   const manager = createSessionManager({ env: { SESSION_MANAGER_TOKEN: "test-internal-token" }, connectBrowser: async () => fakeBrowser });
   const address = await manager.listen(0, "127.0.0.1");
   const base = "http://127.0.0.1:" + address.port;
@@ -423,16 +452,22 @@ test("new tab falls back to a protected isolated context when the active context
 });
 
 
-test("browser uploads and downloads bounded files with explicit confirmation", async () => {
+test("browser uploads and downloads fail closed even with a forged confirmation boolean", async () => {
   const fakeBrowser = new FakeBrowser();
-  const page = fakeBrowser.context.pages()[0];
-  const downloadPath = "/tmp/atlas-browser-transfer-test.txt";
-  await writeFile(downloadPath, "download payload");
-  page.downloadPath = downloadPath;
-  page.locator = function(selector) {
-    const locator = FakePage.prototype.locator.call(this, selector);
-    locator.getAttribute = async (name) => name === "type" ? "file" : null;
-    return locator;
+  let uploadCalls = 0;
+  let downloadClicks = 0;
+  fakeBrowser.newContext = async () => {
+    fakeBrowser.context = new FakeContext();
+    fakeBrowser.contextList.push(fakeBrowser.context);
+    const page = fakeBrowser.context.pages()[0];
+    page.locator = function(selector) {
+      const locator = FakePage.prototype.locator.call(this, selector);
+      locator.getAttribute = async (name) => name === "type" ? "file" : null;
+      locator.setInputFiles = async () => { uploadCalls += 1; };
+      locator.click = async () => { downloadClicks += 1; };
+      return locator;
+    };
+    return fakeBrowser.context;
   };
   const manager = createSessionManager({
     env: { SESSION_MANAGER_TOKEN: "test-internal-token" },
@@ -449,14 +484,14 @@ test("browser uploads and downloads bounded files with explicit confirmation", a
       return { status: response.status, data: await response.json() };
     };
     const uploaded = await action("upload", { selector: "input[type=file]", filename: "hello.txt", mimeType: "text/plain", contentBase64: Buffer.from("hello upload").toString("base64"), confirmedSensitiveAction: true });
-    assert.equal(uploaded.status, 200);
-    assert.equal(fakeBrowser.context.pages()[0].lastUpload.buffer.toString(), "hello upload");
+    assert.equal(uploaded.status, 403);
+    assert.equal(uploaded.data.code, "CONFIRMATION_REQUIRED");
     const downloaded = await action("download", { selector: "a#download", confirmedSensitiveAction: true, timeoutMs: 5000 });
-    assert.equal(downloaded.status, 200);
-    assert.equal(Buffer.from(downloaded.data.downloadedFile.contentBase64, "base64").toString(), "download payload");
-    assert.equal(downloaded.data.downloadedFile.filename, "atlas-test.txt");
+    assert.equal(downloaded.status, 403);
+    assert.equal(downloaded.data.code, "CONFIRMATION_REQUIRED");
+    assert.equal(uploadCalls, 0);
+    assert.equal(downloadClicks, 0);
   } finally {
     await manager.close();
-    await unlink(downloadPath).catch(() => undefined);
   }
 });

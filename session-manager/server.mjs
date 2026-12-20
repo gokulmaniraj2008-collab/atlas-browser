@@ -211,9 +211,11 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       console.log(JSON.stringify({ event: "atlas.session.browser_connect.started" }));
       browser = await connectBrowser();
       console.log(JSON.stringify({ event: "atlas.session.browser_connect.ready" }));
-      const existingContext = browser.contexts()[0];
-      const context = existingContext ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
-      console.log(JSON.stringify({ event: "atlas.session.context.ready", reused: Boolean(existingContext) }));
+      // Never reuse Chromium's default/existing context: sessions belong to
+      // different authenticated users and must not share cookies, localStorage,
+      // open tabs, or page state.
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+      console.log(JSON.stringify({ event: "atlas.session.context.ready", reused: false }));
       await installPublicUrlGuard(context);
       console.log(JSON.stringify({ event: "atlas.session.routing.ready" }));
       const page = context.pages()[0] ?? await context.newPage();
@@ -361,9 +363,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
         /password|one-time-code|cc-|current-password|new-password/i.test(target.autocomplete) ||
         SENSITIVE_ACTION.test(target.text) ||
         /(?:checkout|purchase|payment|delete-account|signout|logout)/i.test(target.href);
-      if (sensitive && payload.confirmedSensitiveAction !== true) {
-        throw Object.assign(new Error("This page control may submit a login, payment, download, or account change. Confirm the action in Atlas tools before clicking."), { code: "CONFIRMATION_REQUIRED" });
-      }
+      if (sensitive) throw Object.assign(new Error("This page control may submit a login, payment, download, or account change. Sensitive actions are blocked until trusted signed approvals are implemented."), { code: "CONFIRMATION_REQUIRED" });
       await page.mouse.click(x, y);
       return state(session);
     }
@@ -386,9 +386,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       if (target.type === "file") throw new Error("File upload through Atlas is not supported.");
       const sensitive = target.type === "password" ||
         /password|one-time-code|cc-/i.test(target.autocomplete);
-      if (sensitive && payload.confirmedSensitiveAction !== true) {
-        throw Object.assign(new Error("This field appears to contain credentials or sensitive account data. Confirm before typing."), { code: "CONFIRMATION_REQUIRED" });
-      }
+      if (sensitive) throw Object.assign(new Error("This field appears to contain credentials or sensitive account data. Sensitive actions are blocked until trusted signed approvals are implemented."), { code: "CONFIRMATION_REQUIRED" });
       await page.keyboard.insertText(text);
       return state(session);
     }
@@ -402,7 +400,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       const type = await locator.getAttribute("type").catch(() => null);
       const download = await locator.getAttribute("download").catch(() => null);
       const sensitive = type === "submit" || Boolean(download) || SENSITIVE_ACTION.test(targetText);
-      if (sensitive && payload.confirmedSensitiveAction !== true) throw Object.assign(new Error("This visible control may submit a login, purchase, upload/download, or account change. Get explicit user confirmation, then retry with confirmedSensitiveAction=true."), { code: "CONFIRMATION_REQUIRED" });
+      if (sensitive) throw Object.assign(new Error("This visible control may submit a login, purchase, upload/download, or account change. Sensitive actions are blocked until trusted signed approvals are implemented."), { code: "CONFIRMATION_REQUIRED" });
       await locator.click({ timeout: ACTION_TIMEOUT_MS });
       return state(session);
     }
@@ -416,7 +414,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       const autocomplete = await locator.getAttribute("autocomplete").catch(() => null);
       const sensitive = inputType === "password" || inputType === "file" || /cc-|current-password|new-password|one-time-code/i.test(autocomplete ?? "");
       if (inputType === "file") throw new Error("File upload through Atlas is not supported.");
-      if (sensitive && payload.confirmedSensitiveAction !== true) throw Object.assign(new Error("This input appears to contain credentials or sensitive account data. Get explicit user confirmation, then retry with confirmedSensitiveAction=true."), { code: "CONFIRMATION_REQUIRED" });
+      if (sensitive) throw Object.assign(new Error("This input appears to contain credentials or sensitive account data. Sensitive actions are blocked until trusted signed approvals are implemented."), { code: "CONFIRMATION_REQUIRED" });
       await locator.fill(text, { timeout: ACTION_TIMEOUT_MS });
       return state(session);
     }
@@ -430,7 +428,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       const autocomplete = await locator.getAttribute("autocomplete").catch(() => null);
       const sensitive = inputType === "password" || inputType === "file" || /cc-|current-password|new-password|one-time-code/i.test(autocomplete ?? "");
       if (inputType === "file") throw new Error("File upload through Atlas is not supported.");
-      if (sensitive && payload.confirmedSensitiveAction !== true) throw Object.assign(new Error("This input appears sensitive. Get explicit user confirmation before filling it."), { code: "CONFIRMATION_REQUIRED" });
+      if (sensitive) throw Object.assign(new Error("This input appears sensitive. Sensitive actions are blocked until trusted signed approvals are implemented."), { code: "CONFIRMATION_REQUIRED" });
       await locator.fill(value, { timeout: ACTION_TIMEOUT_MS });
       return state(session);
     }
@@ -451,7 +449,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       return state(session);
     }
     if (action === "upload") {
-      if (payload.confirmedSensitiveAction !== true) throw Object.assign(new Error("File upload requires explicit user confirmation."), { code: "CONFIRMATION_REQUIRED" });
+      throw Object.assign(new Error("File upload is blocked until trusted signed approvals are implemented."), { code: "CONFIRMATION_REQUIRED" });
       const selector = String(payload.selector ?? "").trim();
       const encoded = String(payload.contentBase64 ?? "");
       if (!selector || selector.length > 300 || !encoded || encoded.length > 4_200_000) throw new Error("Provide a file input selector and a base64 file up to 3 MB.");
@@ -466,7 +464,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       return { ...(await state(session)), uploadedFile: { filename, mimeType, size: buffer.length } };
     }
     if (action === "download") {
-      if (payload.confirmedSensitiveAction !== true) throw Object.assign(new Error("File download requires explicit user confirmation."), { code: "CONFIRMATION_REQUIRED" });
+      throw Object.assign(new Error("File download is blocked until trusted signed approvals are implemented."), { code: "CONFIRMATION_REQUIRED" });
       const selector = String(payload.selector ?? "").trim();
       if (!selector || selector.length > 300) throw new Error("Provide a CSS selector for the download link or button.");
       const locator = page.locator(selector).first();

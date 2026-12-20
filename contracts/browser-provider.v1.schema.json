@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas-browser.local/contracts/browser-provider.v1.schema.json",
+  "title": "Atlas Browser Provider Contract v1",
+  "description": "Provider-neutral request/response envelope. Authentication and ownership are enforced by the receiving service and are not represented as trusted client fields.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "version",
+        "operation",
+        "requestId"
+      ],
+      "properties": {
+        "version": {
+          "const": "1"
+        },
+        "operation": {
+          "enum": [
+            "capabilities",
+            "session.create",
+            "session.close",
+            "tabs.list",
+            "page.navigate",
+            "page.observe",
+            "action.execute"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "tabId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "version",
+        "requestId",
+        "ok"
+      ],
+      "properties": {
+        "version": {
+          "const": "1"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "data": {},
+        "error": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}
