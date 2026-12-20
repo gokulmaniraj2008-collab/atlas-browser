@@ -35,7 +35,7 @@ try {
     "browser_launch", "browser_navigate", "browser_get_state", "browser_screenshot",
     "browser_click", "browser_type", "browser_fill", "browser_scroll", "browser_wait",
     "browser_press", "browser_hover", "browser_extract",
-    "browser_new_tab", "browser_switch_tab", "browser_close_tab", "browser_close",
+    "browser_select", "browser_set_viewport", "browser_new_tab", "browser_switch_tab", "browser_close_tab", "browser_close",
   ]) assert.ok(names.has(name), `MCP tools/list is missing ${name}`);
   console.log(`MCP initialization and tools/list passed (${names.size} tools).`);
 
@@ -61,6 +61,16 @@ try {
   assert.ok(screenshot.structuredContent?.screenshot, "Browser screenshot was empty.");
   assert.equal(screenshot.structuredContent?.mimeType, "image/jpeg");
   console.log("Rendered Google screenshot verified.");
+
+  const fullPage = await client.callTool({ name: "browser_screenshot", arguments: { ...session, fullPage: true } });
+  assert.ok(fullPage.structuredContent?.screenshot, "Full-page screenshot was empty.");
+  const elementShot = await client.callTool({ name: "browser_screenshot", arguments: { ...session, selector: "body" } });
+  assert.ok(elementShot.structuredContent?.screenshot, "Element screenshot was empty.");
+  await client.callTool({ name: "browser_set_viewport", arguments: { ...session, width: 390, height: 844 } });
+  state = (await client.callTool({ name: "browser_get_state", arguments: session })).structuredContent;
+  assert.deepEqual(state?.viewport, { width: 390, height: 844 });
+  await client.callTool({ name: "browser_set_viewport", arguments: { ...session, width: 1280, height: 800 } });
+  console.log("Full-page and element screenshots plus mobile viewport verified.");
 
   await client.callTool({ name: "browser_wait", arguments: { ...session, selector: "body", state: "visible", timeoutMs: 5000 } });
   const extracted = await client.callTool({ name: "browser_extract", arguments: { ...session, selector: "body" } });
