@@ -99,7 +99,7 @@ test("malformed and oversized request bodies are rejected", async () => {
     });
     assert.equal(invalid.status, 400);
     const large = await fetch(`${base}/v1/sessions`, {
-      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ padding: "x".repeat(70_000) }),
+      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ padding: "x".repeat(5_200_000) }),
     });
     assert.equal(large.status, 413);
   });
