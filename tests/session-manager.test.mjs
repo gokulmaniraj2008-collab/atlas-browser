@@ -198,6 +198,45 @@ test("browser supports full-page and element screenshots, dropdowns and mobile v
   } finally { await manager.close(); }
 });
 
+test("expired browser sessions return HTTP 410", async () => {
+  let clock = 1_000;
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token", BROWSER_SESSION_TTL_MS: "60000" },
+    connectBrowser: async () => new FakeBrowser(),
+    now: () => clock,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const session = await (await fetch(`${base}/v1/sessions`, { method: "POST", headers: jsonHeaders(), body: "{}" })).json();
+    clock += 60_001;
+    const response = await fetch(`${base}/v1/sessions/${session.sessionId}/actions`, {
+      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ sessionToken: session.sessionToken, action: "state" }),
+    });
+    assert.equal(response.status, 410);
+    assert.match((await response.json()).error, /expired/i);
+  } finally { await manager.close(); }
+});
+
+test("browser disconnect cleans up its session so it cannot be reused", async () => {
+  const fakeBrowser = new FakeBrowser();
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token" },
+    connectBrowser: async () => fakeBrowser,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const session = await (await fetch(`${base}/v1/sessions`, { method: "POST", headers: jsonHeaders(), body: "{}" })).json();
+    fakeBrowser.listeners.disconnected();
+    const response = await fetch(`${base}/v1/sessions/${session.sessionId}/actions`, {
+      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ sessionToken: session.sessionToken, action: "state" }),
+    });
+    assert.equal(response.status, 404);
+    assert.equal(fakeBrowser.closeCount, 1);
+  } finally { await manager.close(); }
+});
+
 test("session capability isolates owners, supports real action dispatch and closes cleanly", async () => {
   const fakeBrowser = new FakeBrowser();
   const manager = createSessionManager({
