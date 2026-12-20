@@ -165,12 +165,31 @@ class FakeContext {
   async route() {}
 }
 class FakeBrowser {
-  constructor() { this.context = new FakeContext(); this.closeCount = 0; this.listeners = {}; }
-  contexts() { return [this.context]; }
-  async newContext() { return this.context; }
+  constructor() { this.context = new FakeContext(); this.contextList = [this.context]; this.closeCount = 0; this.listeners = {}; }
+  contexts() { return this.contextList; }
+  async newContext() { this.context = new FakeContext(); this.contextList.push(this.context); return this.context; }
   on(event, callback) { this.listeners[event] = callback; }
   async close() { this.closeCount += 1; }
 }
+
+test("each authenticated browser session receives a fresh isolated Chromium context", async () => {
+  const fakeBrowser = new FakeBrowser();
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token" },
+    connectBrowser: async () => fakeBrowser,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const launch = () => fetch(`${base}/v1/sessions`, { method: "POST", headers: jsonHeaders(), body: "{}" });
+    const first = await launch();
+    const second = await launch();
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 201);
+    assert.equal(fakeBrowser.contextList.length, 3); // default + one per session
+    assert.notEqual(fakeBrowser.contextList[1], fakeBrowser.contextList[2]);
+  } finally { await manager.close(); }
+});
 
 test("browser fill, wait, keyboard, hover and extraction actions are dispatched", async () => {
   const fakeBrowser = new FakeBrowser();
