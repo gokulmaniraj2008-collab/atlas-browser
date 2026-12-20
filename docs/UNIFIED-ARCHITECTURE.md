@@ -53,3 +53,7 @@ Generate a separate encryption key, for example with `openssl rand -base64 32`. 
 CI must pass the TypeScript build, unit/security/session-manager tests, provider contract tests, encrypted credential-store tests and widget tests. A successful CI run does not prove that Vercel environment variables, Supabase migration, Render deployment or a live MCP handshake are configured correctly.
 
 - `api/browserOrchestrator.ts` is the cloud MCP orchestration boundary. Tests cover default selection, explicit selection, missing/offline provider rejection, and HTTP(S)-only start URL validation. It does not yet coordinate separate desktop and cloud processes.
+
+
+## Session routing hardening
+- The orchestrator now records each newly created session's provider and authenticated owner in a process-local binding. Follow-up actions and close operations reuse that binding, reject provider overrides, and reject a different owner. The binding map is ephemeral; after a service restart, the cloud-only deployment default and the credential store's owner check remain the fallback. This is not a durable multi-provider session directory.
