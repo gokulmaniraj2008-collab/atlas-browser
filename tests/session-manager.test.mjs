@@ -218,6 +218,27 @@ test("expired browser sessions return HTTP 410", async () => {
   } finally { await manager.close(); }
 });
 
+test("active browser sessions extend idle expiry up to the maximum lifetime", async () => {
+  let clock = 1_000;
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token", BROWSER_SESSION_TTL_MS: "60000" },
+    connectBrowser: async () => new FakeBrowser(),
+    now: () => clock,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const session = await (await fetch(`${base}/v1/sessions`, { method: "POST", headers: jsonHeaders(), body: "{}" })).json();
+    const action = () => fetch(`${base}/v1/sessions/${session.sessionId}/actions`, {
+      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ sessionToken: session.sessionToken, action: "state" }),
+    });
+    clock += 50_000;
+    assert.equal((await action()).status, 200);
+    clock += 40_000;
+    assert.equal((await action()).status, 200);
+  } finally { await manager.close(); }
+});
+
 test("browser disconnect cleans up its session so it cannot be reused", async () => {
   const fakeBrowser = new FakeBrowser();
   const manager = createSessionManager({
