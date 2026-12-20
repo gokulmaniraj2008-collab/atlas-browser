@@ -196,10 +196,14 @@ export function createSessionManager({ env = process.env, connectBrowser = async
     if (action === "reload") { await page.reload({ waitUntil: "domcontentloaded", timeout: ACTION_TIMEOUT_MS }); return state(session); }
     if (action === "state") return state(session);
     if (action === "screenshot") {
-      const image = await page.screenshot({ type: "jpeg", quality: 65, fullPage: false, timeout: 10_000 });
+      const selector = String(payload.selector ?? "").trim();
+      if (selector.length > 300) throw new Error("Screenshot selector must be 300 characters or fewer.");
+      const image = selector
+        ? await page.locator(selector).first().screenshot({ type: "jpeg", quality: 65, timeout: 10_000 })
+        : await page.screenshot({ type: "jpeg", quality: 65, fullPage: payload.fullPage === true, timeout: 10_000 });
       if (image.byteLength > 1_500_000) throw new Error("Screenshot exceeded the 1.5 MB response limit.");
       const result = await state(session);
-      return { ...result, screenshot: image.toString("base64"), mimeType: "image/jpeg" };
+      return { ...result, screenshot: image.toString("base64"), mimeType: "image/jpeg", screenshotMode: selector ? "element" : payload.fullPage === true ? "full-page" : "viewport" };
     }
     if (action === "click") {
       const selector = String(payload.selector ?? "").trim();
@@ -249,6 +253,21 @@ export function createSessionManager({ env = process.env, connectBrowser = async
       if (!selector || selector.length > 300) throw new Error("Provide a selector up to 300 characters.");
       await page.locator(selector).first().waitFor({ state: payload.state === "hidden" ? "hidden" : "visible", timeout });
       return state(session);
+    }
+    if (action === "select") {
+      const selector = String(payload.selector ?? "").trim();
+      const value = String(payload.value ?? "");
+      if (!selector || selector.length > 300 || value.length > 500) throw new Error("Provide a selector up to 300 characters and a dropdown value up to 500 characters.");
+      const locator = page.locator(selector).first();
+      if (!(await locator.isVisible({ timeout: 3_000 }).catch(() => false))) throw new Error("The requested dropdown is not visible.");
+      await locator.selectOption(value, { timeout: ACTION_TIMEOUT_MS });
+      return state(session);
+    }
+    if (action === "setViewport") {
+      const width = Math.max(320, Math.min(1920, Math.round(Number(payload.width ?? 1280))));
+      const height = Math.max(480, Math.min(1600, Math.round(Number(payload.height ?? 800))));
+      await page.setViewportSize({ width, height });
+      return { ...(await state(session)), viewport: { width, height } };
     }
     if (action === "press") {
       const key = String(payload.key ?? "").trim();
