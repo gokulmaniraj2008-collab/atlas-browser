@@ -10,7 +10,7 @@ function provider(id: 'local' | 'cloud', fail = false): BrowserProvider {
   return {
     id,
     async capabilities() { if(fail) throw new Error('offline'); return caps; },
-    async createSession() { return {ok:true,verified:true,result:{sessionId:'session-1',provider:id,createdAt:new Date(0).toISOString(),expiresAt:null}}; },
+    async createSession() { return {ok:true,verified:true,result:{sessionId:'session-' + id,provider:id,createdAt:new Date(0).toISOString(),expiresAt:null}}; },
     async closeSession() { return {ok:true,verified:true,result:{closed:true}}; },
     async listTabs() { return {ok:true,verified:true,result:{tabs:[],activeTabId:null}}; },
     async navigate() { return {ok:true,verified:true,result:{url:'https://example.com',title:'Example'}}; },
@@ -35,4 +35,18 @@ test('orchestrator fails closed when the selected provider is missing or offline
 test('orchestrator rejects unsupported start URL schemes before provider execution', async () => {
   const orchestrator=new BrowserOrchestrator(new StaticBrowserProviderRegistry([provider('cloud')]),'cloud');
   assert.equal((await orchestrator.createSession(principal,{startUrl:'file:///etc/passwd'})).error?.code,'INVALID_START_URL');
+});
+
+test('orchestrator binds each session to its provider and owner', async () => {
+  const orchestrator = new BrowserOrchestrator(new StaticBrowserProviderRegistry([provider('local'), provider('cloud')]), 'cloud');
+  const created = await orchestrator.createSession(principal, {}, 'cloud');
+  assert.equal(created.result?.sessionId, 'session-cloud');
+  const wrongProvider = await orchestrator.execute(principal, 'session-cloud', { name: 'state', args: {} }, 'local');
+  assert.equal(wrongProvider.error?.code, 'SESSION_PROVIDER_MISMATCH');
+  const wrongOwner = await orchestrator.execute({ userId: 'other-user', requestId: 'req-2' }, 'session-cloud', { name: 'state', args: {} });
+  assert.equal(wrongOwner.error?.code, 'SESSION_PROVIDER_MISMATCH');
+  const wrongClose = await orchestrator.closeSession(principal, 'session-cloud', 'local');
+  assert.equal(wrongClose.error?.code, 'SESSION_PROVIDER_MISMATCH');
+  const closed = await orchestrator.closeSession(principal, 'session-cloud');
+  assert.equal(closed.ok, true);
 });
