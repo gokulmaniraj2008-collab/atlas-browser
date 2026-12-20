@@ -30,6 +30,29 @@ function safeMessage(error, endpoint) {
   return message.slice(0, 400);
 }
 
+function browserProviderFailure(error, endpoint) {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  const status = raw.match(/(?:unexpected response|response)\\D{0,20}(401|403|404|429|5\\d{2})\\b/i)?.[1]
+    ?? raw.match(/\\b(401|403|404|429|5\\d{2})\\s+(?:Unauthorized|Forbidden|Not Found|Too Many Requests|Bad Gateway|Service Unavailable)/i)?.[1];
+  const code = Number(status);
+  if (code === 401) {
+    return Object.assign(new Error("Browser provider authentication failed (HTTP 401). Browserless rejected the WebSocket handshake before Chromium started. Check that BROWSER_WS_ENDPOINT is the Browserless Playwright/CDP WebSocket endpoint for your account, includes the active API token in its query string (?token=...), and uses the correct region/endpoint shown in your Browserless dashboard. The token is redacted from logs; never share it."), { status: 502, code: "BROWSER_PROVIDER_AUTH_FAILED" });
+  }
+  if (code === 403) {
+    return Object.assign(new Error("Browser provider denied this connection (HTTP 403). Check Browserless account access, token permissions/restrictions, and plan limits."), { status: 502, code: "BROWSER_PROVIDER_FORBIDDEN" });
+  }
+  if (code === 404) {
+    return Object.assign(new Error("Browser provider endpoint was not found (HTTP 404). Check that BROWSER_WS_ENDPOINT is the Playwright/CDP WebSocket URL from your Browserless dashboard, not the REST API URL."), { status: 502, code: "BROWSER_PROVIDER_ENDPOINT_NOT_FOUND" });
+  }
+  if (code === 429) {
+    return Object.assign(new Error("Browser provider rate or concurrency limit reached (HTTP 429). Close unused browser sessions or check your Browserless plan limits, then retry."), { status: 502, code: "BROWSER_PROVIDER_RATE_LIMITED" });
+  }
+  if (/timeout|timed out/i.test(raw)) {
+    return Object.assign(new Error("Timed out connecting to the remote browser provider. Check Browserless availability, endpoint region, and account capacity, then retry."), { status: 504, code: "BROWSER_PROVIDER_TIMEOUT" });
+  }
+  return Object.assign(new Error(safeMessage(error, endpoint)), { status: 502, code: "BROWSER_PROVIDER_CONNECTION_FAILED" });
+}
+
 function blockedIp(address) {
   const value = address.toLowerCase().split("%", 1)[0];
   if (isIP(value) === 4) {
@@ -154,7 +177,7 @@ export function createSessionManager({ env = process.env, connectBrowser = (endp
       return { session, accessToken };
     } catch (error) {
       await browser?.close().catch(() => undefined);
-      throw Object.assign(new Error(safeMessage(error, endpoint)), { status: 502 });
+      throw browserProviderFailure(error, endpoint);
     }
   }
 
