@@ -255,7 +255,32 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
     return session;
   }
 
-  async function state(session) { return visibleState(session); }
+  function basicState(session) {
+    const pages = sessionPages(session);
+    for (const page of pages) if (!session.pageIds.has(page)) session.pageIds.set(page, randomUUID());
+    const page = session.activePage && !session.activePage.isClosed() ? session.activePage : pages[0];
+    if (page) session.activePage = page;
+    const activeTabId = page ? session.pageIds.get(page) ?? null : null;
+    return {
+      actionStatus: "ok",
+      stateStatus: "partial",
+      currentUrl: page?.url() ?? "",
+      title: "",
+      pageText: "",
+      tabs: pages.map((item) => ({ tabId: session.pageIds.get(item), url: item.url(), title: "", active: item === page })),
+      activeTabId,
+      expiresAt: new Date(session.expiresAt).toISOString(),
+    };
+  }
+
+  async function state(session) {
+    try {
+      return await withTimeout(visibleState(session), 5_000, "Browser state retrieval timed out.");
+    } catch (error) {
+      console.warn(JSON.stringify({ event: "atlas.state.partial", reason: safeMessage(error) }));
+      return basicState(session);
+    }
+  }
   async function active(session) {
     if (!session.activePage || session.activePage.isClosed()) {
       session.activePage = sessionPages(session)[0] ?? await session.context.newPage();
