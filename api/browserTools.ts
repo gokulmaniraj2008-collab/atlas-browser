@@ -59,7 +59,7 @@ export function registerBrowserTools(s: any, clientKey: string, registry: Browse
       ...(payload.confirmedSensitiveAction === true
         ? { approval: { approved: true as const, approvalId: "explicit-user-confirmation" } }
         : {}),
-    }));
+    }), args.provider));
 
   register(s, "browser_launch", "Launch browser", "Create an isolated Chromium session. The session access credential is stored encrypted on the server and is never returned to the MCP client.", {
     url: z.string().url().optional(),
