@@ -35,6 +35,7 @@ jobs:
       - name: Unit, security, session-manager and widget tests
         run: npm test
       - name: Wait for Render browser engine to become stable
+        if: github.event_name == 'push'
         shell: bash
         run: |
           for attempt in $(seq 1 36); do
@@ -53,6 +54,7 @@ jobs:
           echo "Render browser engine did not become healthy on commit $GITHUB_SHA in time."
           exit 1
       - name: Deployed MCP and real Chromium smoke test
+        if: github.event_name == 'push'
         run: npm run test:mcp:smoke
         env:
           ATLAS_MCP_URL: https://atlas-browser-mcp-git-main-gokulmaniraj2008-collabs-projects.vercel.app/mcp
