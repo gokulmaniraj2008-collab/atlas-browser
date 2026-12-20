@@ -36,11 +36,14 @@ export class BrowserOrchestrator {
     const provider = this.resolve(providerId);
     if (!provider) return failure('PROVIDER_UNAVAILABLE', 'The selected browser provider is not configured.');
     try {
-      const capabilities = await provider.capabilities(principal);
       if (options.startUrl && !/^https?:\/\//i.test(options.startUrl)) return failure('INVALID_START_URL', 'Only HTTP and HTTPS start URLs are supported.');
+      const capabilities = await provider.capabilities(principal);
+      if (!capabilities.tabs) return failure('CAPABILITY_MISMATCH', 'The selected provider cannot manage browser tabs.');
       const result = await provider.createSession(principal, options);
-      if (result.ok && result.result?.provider !== provider.id) return failure('PROVIDER_MISMATCH', 'The provider returned a session for a different execution location.');
-      if (result.ok && !capabilities.tabs) return failure('CAPABILITY_MISMATCH', 'The selected provider cannot manage browser tabs.');
+      if (result.ok && result.result?.provider !== provider.id) {
+        if (result.result?.sessionId) await provider.closeSession(principal, result.result.sessionId).catch(() => undefined);
+        return failure('PROVIDER_MISMATCH', 'The provider returned a session for a different execution location.');
+      }
       return result;
     } catch (error) {
       return failure('PROVIDER_CREATE_FAILED', error instanceof Error ? error.message : 'Could not create browser session.', true);
