@@ -158,8 +158,17 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       browser = await connectBrowser();
       const context = browser.contexts()[0] ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: false });
       await context.route("**/*", async (route) => {
-        try { await validatePublicUrl(route.request().url()); await route.continue(); }
-        catch { await route.abort("blockedbyclient"); }
+        const requestUrl = route.request().url();
+        if (/^(?:data|blob|about):/i.test(requestUrl)) {
+          await route.continue();
+          return;
+        }
+        try {
+          await validatePublicUrl(requestUrl);
+          await route.continue();
+        } catch {
+          await route.abort("blockedbyclient");
+        }
       });
       const page = context.pages()[0] ?? await context.newPage();
       const id = randomUUID();
@@ -212,14 +221,33 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
     const page = await active(session);
     if (action === "navigate") {
       const url = await validatePublicUrl(String(payload.url ?? ""));
-      await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: ACTION_TIMEOUT_MS });
-      return state(session);
+      let navigationTimedOut = false;
+      try {
+        await page.goto(url.href, { waitUntil: "commit", timeout: ACTION_TIMEOUT_MS });
+      } catch (error) {
+        if (!/timeout|timed out/i.test(error instanceof Error ? error.message : String(error))) throw error;
+        navigationTimedOut = true;
+        if (page.url() !== url.href) throw error;
+      }
+      const domContentLoadedTimedOut = await page.waitForLoadState("domcontentloaded", { timeout: 5_000 }).then(() => false, () => true);
+      return { ...(await state(session)), navigationStatus: navigationTimedOut || domContentLoadedTimedOut ? "committed-but-still-loading" : "complete" };
     }
     if (action === "back" || action === "forward") {
       await (action === "back" ? page.goBack({ waitUntil: "domcontentloaded", timeout: ACTION_TIMEOUT_MS }) : page.goForward({ waitUntil: "domcontentloaded", timeout: ACTION_TIMEOUT_MS })).catch(() => null);
       return state(session);
     }
-    if (action === "reload") { await page.reload({ waitUntil: "domcontentloaded", timeout: ACTION_TIMEOUT_MS }); return state(session); }
+    if (action === "reload") {
+      let reloadTimedOut = false;
+      try {
+        await page.reload({ waitUntil: "commit", timeout: ACTION_TIMEOUT_MS });
+      } catch (error) {
+        if (!/timeout|timed out/i.test(error instanceof Error ? error.message : String(error))) throw error;
+        reloadTimedOut = true;
+      }
+      const loadTimedOut = await page.waitForLoadState("domcontentloaded", { timeout: 5_000 }).then(() => false, () => true);
+      const readyState = await page.evaluate(() => document.readyState).catch(() => "unknown");
+      return { ...(await state(session)), reloadCompleted: readyState === "interactive" || readyState === "complete", reloadStatus: reloadTimedOut || loadTimedOut ? "loaded-with-timeout" : "complete" };
+    }
     if (action === "state") return state(session);
     if (action === "screenshot") {
       const selector = String(payload.selector ?? "").trim();
@@ -418,7 +446,8 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       session.activePage = newPage;
       if (payload.url) {
         const url = await validatePublicUrl(String(payload.url));
-        await newPage.goto(url.href, { waitUntil: "domcontentloaded", timeout: ACTION_TIMEOUT_MS });
+        await newPage.goto(url.href, { waitUntil: "commit", timeout: ACTION_TIMEOUT_MS });
+        await newPage.waitForLoadState("domcontentloaded", { timeout: 5_000 }).catch(() => undefined);
       }
       return state(session);
     }
@@ -442,13 +471,15 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       const query = "Tamil songs";
       const resultsUrl = new URL("https://www.youtube.com/results");
       resultsUrl.searchParams.set("search_query", query);
-      await page.goto((await validatePublicUrl(resultsUrl.href)).href, { waitUntil: "domcontentloaded", timeout: ACTION_TIMEOUT_MS });
+      await page.goto((await validatePublicUrl(resultsUrl.href)).href, { waitUntil: "commit", timeout: ACTION_TIMEOUT_MS });
+      await page.waitForLoadState("domcontentloaded", { timeout: 8_000 }).catch(() => undefined);
       const videos = page.locator("a#video-title");
       await videos.first().waitFor({ state: "visible", timeout: 12_000 });
       const candidates = await videos.evaluateAll((nodes) => nodes.map((node) => ({ href: node.href, label: (node.textContent || "").trim() })).filter((item) => item.label && new URL(item.href).hostname.endsWith("youtube.com") && new URL(item.href).pathname === "/watch").slice(0, 20));
       if (!candidates.length) throw new Error("YouTube did not provide a visible Tamil-song video result.");
       const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-      await page.goto((await validatePublicUrl(chosen.href)).href, { waitUntil: "domcontentloaded", timeout: ACTION_TIMEOUT_MS });
+      await page.goto((await validatePublicUrl(chosen.href)).href, { waitUntil: "commit", timeout: ACTION_TIMEOUT_MS });
+      await page.waitForLoadState("domcontentloaded", { timeout: 8_000 }).catch(() => undefined);
       const playButton = page.locator("button.ytp-play-button").first();
       await playButton.waitFor({ state: "visible", timeout: 12_000 });
       const aria = await playButton.getAttribute("aria-label").catch(() => "");
