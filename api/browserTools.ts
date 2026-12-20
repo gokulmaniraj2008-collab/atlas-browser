@@ -34,7 +34,18 @@ function result(data: any, text = "Browser action completed.") {
 }
 
 function fail(error: unknown) {
-  return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : "Browser action failed." }] };
+  const raw = error instanceof Error ? error.message : String(error ?? "Browser action failed.");
+  const status = raw.match(/(?:unexpected response|response)\\D{0,20}(401|403|404|429|5\\d{2})\\b/i)?.[1]
+    ?? raw.match(/\\b(401|403|404|429|5\\d{2})\\s+(?:Unauthorized|Forbidden|Not Found|Too Many Requests|Bad Gateway|Service Unavailable)/i)?.[1];
+  const code = Number(status);
+  let message = raw;
+  if (code === 401) message = "Remote browser provider authentication failed (HTTP 401). The browser provider rejected the WebSocket handshake before Chromium started. Verify the Browserless token is active, the endpoint region matches your account, and BROWSER_WS_ENDPOINT includes ?token=YOUR_API_KEY. Do not share the token.";
+  else if (code === 403) message = "Remote browser provider denied access (HTTP 403). Check Browserless account permissions, token restrictions, and plan status.";
+  else if (code === 404) message = "Remote browser provider endpoint not found (HTTP 404). Use the Playwright/CDP WebSocket endpoint from Browserless, not its REST API URL.";
+  else if (code === 429) message = "Remote browser provider rate/concurrency limit reached (HTTP 429). Close unused sessions or check the Browserless plan limit.";
+  else if (/timeout|timed out/i.test(raw)) message = "Remote browser provider connection timed out. Check provider availability, region, and account capacity.";
+  else message = raw.replace(/wss?:\\/\\/[^\\s)"']+/gi, "[remote browser endpoint]").slice(0, 500);
+  return { isError: true, content: [{ type: "text" as const, text: message }] };
 }
 
 function register(s: any, name: string, title: string, description: string, inputSchema: Record<string, any>, run: (args: any) => Promise<any>) {
