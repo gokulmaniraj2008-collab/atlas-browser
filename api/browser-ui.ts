@@ -69,6 +69,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body as Record<string, unknown> : {};
   const operation = String(body.operation ?? "");
+  if (operation === "auth-config") {
+    const url = process.env.SUPABASE_URL || "";
+    const key = process.env.SUPABASE_ANON_KEY || "";
+    if (!url || !key) return send(res, 503, { error: "Login is not configured. Add SUPABASE_URL and SUPABASE_ANON_KEY to Vercel." });
+    try { if (new URL(url).protocol !== "https:") return send(res, 503, { error: "SUPABASE_URL must use HTTPS." }); }
+    catch { return send(res, 503, { error: "SUPABASE_URL must be a valid HTTPS URL." }); }
+    return send(res, 200, { url: url.replace(/\\/$/, ""), anonKey: key });
+  }
   if (operation === "health") {
     try {
       const baseValue = process.env.SESSION_MANAGER_URL;
