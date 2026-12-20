@@ -9,7 +9,7 @@
     "start:session-manager": "node session-manager/server.mjs",
     "build": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "npm run test:security && npm run test:manager && npm run test:contract && npm run test:credential && playwright test --config=playwright.widget.config.ts",
+    "test": "npm run test:security && npm run test:manager && npm run test:contract && npm run test:credential && playwright test --config=playwright.widget.config.ts && npm run test:orchestrator",
     "test:contract": "node --test tests/provider-contract.test.mjs",
     "test:security": "node --import tsx --test tests/security.test.ts",
     "test:manager": "node --test tests/session-manager.test.mjs",
@@ -17,7 +17,8 @@
     "test:mobile:report": "node --input-type=module -e \"import fs from 'node:fs'; const r=JSON.parse(fs.readFileSync('test-results/report.json','utf8')); console.log(JSON.stringify(r,null,2))\"",
     "test:mobile:screenshots": "playwright test --grep @screenshots",
     "test:mcp:smoke": "node tests/mcp-smoke.mjs",
-    "test:credential": "node --import tsx --test tests/session-credential-store.test.ts"
+    "test:credential": "node --import tsx --test tests/session-credential-store.test.ts",
+    "test:orchestrator": "node --import tsx --test tests/browser-orchestrator.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^1.0.1",
