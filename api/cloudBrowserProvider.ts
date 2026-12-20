@@ -80,9 +80,15 @@ export class CloudBrowserProvider implements BrowserProvider {
 
   private async action(principal: BrowserPrincipal, sessionId: string, name: string, payload: Record<string, unknown> = {}): Promise<ManagerResponse> {
     const credential = await this.credential(principal, sessionId);
-    return this.request(principal, '/v1/sessions/' + encodeURIComponent(sessionId) + '/actions', 'POST', {
+    const data = await this.request(principal, '/v1/sessions/' + encodeURIComponent(sessionId) + '/actions', 'POST', {
       sessionToken: credential.token, action: name, payload,
     });
+    // Render extends the session TTL on activity. Mirror that expiry in the
+    // durable credential row so an active browser does not expire locally early.
+    if (typeof data.expiresAt === 'string') {
+      await this.credentialStore.save(principal.userId, sessionId, credential.token, data.expiresAt);
+    }
+    return data;
   }
 
   async createSession(principal: BrowserPrincipal, options?: { startUrl?: string }): Promise<ProviderActionResult<ProviderSession>> {
