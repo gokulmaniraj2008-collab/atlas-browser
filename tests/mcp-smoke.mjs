@@ -68,19 +68,7 @@ try {
   await call("browser_wait", { ...session, selector: "#click-result", state: "visible", timeoutMs: 5000 });
   console.log("Click, type, fill, dropdown, hover, keyboard, scroll and wait verified.");
 
-  const screenshot = await call("browser_screenshot", session);
-  assert.ok(screenshot.structuredContent?.screenshot, "Viewport screenshot was empty.");
-  assert.equal(screenshot.structuredContent?.mimeType, "image/jpeg");
-  const fullPage = await call("browser_screenshot", { ...session, fullPage: true });
-  assert.ok(fullPage.structuredContent?.screenshot, "Full-page screenshot was empty.");
-  const elementShot = await call("browser_screenshot", { ...session, selector: "#fixture-description" });
-  assert.ok(elementShot.structuredContent?.screenshot, "Element screenshot was empty.");
-  const mobileViewport = await call("browser_set_viewport", { ...session, width: 390, height: 844 });
-  assert.deepEqual(mobileViewport.structuredContent?.viewport, { width: 390, height: 844 });
-  await call("browser_set_viewport", { ...session, width: 1280, height: 800 });
   await call("browser_scroll", { ...session, deltaY: 120 });
-  console.log("Viewport, full-page and element screenshots plus mobile viewport verified.");
-
   state = (await call("browser_get_state", session)).structuredContent;
   assert.match(String(state?.pageText ?? ""), /Click verified/);
   const extracted = await call("browser_extract", { ...session, selector: "body" });
@@ -105,6 +93,23 @@ try {
   assert.ok(state?.currentUrl?.includes("atlas-test-fixture.html"), "Switching tabs failed.");
   await call("browser_close_tab", { ...session, tabId: secondTabId });
   console.log("Multiple tabs, switching and closing verified.");
+
+  await call("browser_navigate", { ...session, url: "https://example.com" });
+  state = (await call("browser_get_state", session)).structuredContent;
+  assert.match(String(state?.title ?? ""), /Example Domain/i);
+  const screenshot = await call("browser_screenshot", session);
+  assert.ok(screenshot.structuredContent?.screenshot, "Viewport screenshot was empty.");
+  assert.equal(screenshot.structuredContent?.mimeType, "image/jpeg");
+  const fullPage = await call("browser_screenshot", { ...session, fullPage: true });
+  assert.ok(fullPage.structuredContent?.screenshot, "Full-page screenshot was empty.");
+  const elementShot = await call("browser_screenshot", { ...session, selector: "h1" });
+  assert.ok(elementShot.structuredContent?.screenshot, "Element screenshot was empty.");
+  const mobileViewport = await call("browser_set_viewport", { ...session, width: 390, height: 844 });
+  assert.deepEqual(mobileViewport.structuredContent?.viewport, { width: 390, height: 844 });
+  const mobileShot = await call("browser_screenshot", session);
+  assert.ok(mobileShot.structuredContent?.screenshot, "Mobile viewport screenshot was empty.");
+  await call("browser_set_viewport", { ...session, width: 1280, height: 800 });
+  console.log("Viewport, full-page, element and mobile screenshots verified.");
 
   for (const [url, pattern, label] of [
     ["https://www.google.com", /Google/i, "Google"],
