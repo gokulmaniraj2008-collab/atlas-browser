@@ -95,10 +95,27 @@ class FakePage {
   async goBack() { return null; }
   async goForward() { return null; }
   async screenshot() { return Buffer.from("fake-image"); }
-  locator(selector) { return { innerText: async () => selector === "body" ? `Visible content at ${this.address}` : "", isVisible: async () => true, getAttribute: async () => null, fill: async () => {}, click: async () => {} }; }
+  locator(selector) {
+    const page = this;
+    const locator = {
+      first() { return this; },
+      innerText: async () => selector === "body" ? `Visible content at ${page.address}` : `Visible ${selector}`,
+      isVisible: async () => true,
+      getAttribute: async () => null,
+      fill: async (value) => { page.lastFill = value; },
+      click: async () => { page.lastClick = selector; },
+      count: async () => 1,
+      waitFor: async (options) => { page.lastWait = options; },
+      press: async (key) => { page.lastKey = key; },
+      hover: async () => { page.lastHover = selector; },
+      locator: () => ({ evaluateAll: async () => [] }),
+    };
+    return locator;
+  }
+  keyboard = { press: async (key) => { this.lastKey = key; } };
   async waitForTimeout() {}
   async close() { this.closed = true; }
-  async mouse() {}
+  mouse = { wheel: async (x, y) => { this.lastScroll = [x, y]; } };
 }
 class FakeContext {
   constructor() { this.pageList = [new FakePage()]; }
@@ -113,6 +130,38 @@ class FakeBrowser {
   on(event, callback) { this.listeners[event] = callback; }
   async close() { this.closeCount += 1; }
 }
+
+test("browser fill, wait, keyboard, hover and extraction actions are dispatched", async () => {
+  const fakeBrowser = new FakeBrowser();
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token" },
+    connectBrowser: async () => fakeBrowser,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const launch = await fetch(`${base}/v1/sessions`, { method: "POST", headers: jsonHeaders(), body: "{}" });
+    const session = await launch.json();
+    const action = async (name, payload = {}) => {
+      const response = await fetch(`${base}/v1/sessions/${session.sessionId}/actions`, {
+        method: "POST", headers: jsonHeaders(), body: JSON.stringify({ sessionToken: session.sessionToken, action: name, payload }),
+      });
+      assert.equal(response.status, 200, await response.text());
+      return response.json();
+    };
+    await action("fill", { selector: "input[name=q]", text: "atlas browser" });
+    assert.equal(fakeBrowser.context.pages()[0].lastFill, "atlas browser");
+    await action("wait", { selector: "#results", timeoutMs: 1000 });
+    assert.equal(fakeBrowser.context.pages()[0].lastWait.state, "visible");
+    await action("press", { key: "Enter" });
+    assert.equal(fakeBrowser.context.pages()[0].lastKey, "Enter");
+    await action("hover", { selector: "button.menu" });
+    assert.equal(fakeBrowser.context.pages()[0].lastHover, "button.menu");
+    const extracted = await action("extract", { selector: "body" });
+    assert.match(extracted.extractedText, /Visible content at/);
+    assert.deepEqual(extracted.links, []);
+  } finally { await manager.close(); }
+});
 
 test("session capability isolates owners, supports real action dispatch and closes cleanly", async () => {
   const fakeBrowser = new FakeBrowser();
