@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
 const ACTIONS = new Set([
-  "navigate", "back", "forward", "reload", "state", "screenshot", "click",
+  "navigate", "back", "forward", "reload", "state", "screenshot", "click", "clickAt", "keyboardType",
   "type", "fill", "wait", "select", "setViewport", "press", "hover",
   "extract", "scroll", "newTab", "switchTab", "closeTab", "youtubePlay",
 ]);
