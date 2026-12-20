@@ -524,7 +524,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
   async function handle(req, res) {
     const url = new URL(req.url, "http://localhost");
     if (req.method === "GET" && url.pathname === "/health") {
-      json(res, 200, { ok: true, name: "atlas-browser-session-manager", providerConfigured: true, browserMode: "local-chromium", serviceTokenConfigured: Boolean(env.SESSION_MANAGER_TOKEN), activeSessions: sessions.size, maxSessions, ttlMs: sessionTtlMs, state: shuttingDown ? "shutting-down" : "ready" });
+      json(res, 200, { ok: true, name: "atlas-browser-session-manager", providerConfigured: true, browserMode: "local-chromium", serviceTokenConfigured: Boolean(env.SESSION_MANAGER_TOKEN), commit: env.RENDER_GIT_COMMIT ?? null, activeSessions: sessions.size, maxSessions, ttlMs: sessionTtlMs, state: shuttingDown ? "shutting-down" : "ready" });
       return;
     }
     if (!["POST", "DELETE"].includes(req.method ?? "")) { json(res, 405, { error: "Method not allowed." }); return; }
