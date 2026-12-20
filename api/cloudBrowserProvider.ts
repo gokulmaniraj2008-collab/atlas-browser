@@ -4,7 +4,15 @@ import type {
 } from './provider-contract.js';
 
 type ManagerResponse = Record<string, any>;
-type SessionCredential = { token: string; ownerId: string; expiresAt: string | null };
+
+/** Implement with an encrypted, durable per-user store (for example, a server-only
+ * database table protected by RLS and application-level encryption). Do not use
+ * browser storage or a process-local Map in serverless deployments. */
+export interface CloudSessionCredentialStore {
+  save(ownerId: string, sessionId: string, token: string, expiresAt: string | null): Promise<void>;
+  get(ownerId: string, sessionId: string): Promise<{ token: string; expiresAt: string | null } | null>;
+  delete(ownerId: string, sessionId: string): Promise<void>;
+}
 
 function failed(code: string, message: string, retryable = false): ProviderActionResult<never> {
   return { ok: false, verified: false, error: { code, message, retryable } };
@@ -17,7 +25,7 @@ function trusted(principal: BrowserPrincipal): void {
  * memory and are never returned through the provider-neutral interface. */
 export class CloudBrowserProvider implements BrowserProvider {
   readonly id = 'cloud' as const;
-  private readonly credentials = new Map<string, SessionCredential>();
+  constructor(private readonly credentialStore: CloudSessionCredentialStore) {}
 
   async capabilities(principal: BrowserPrincipal): Promise<ProviderCapabilities> {
     trusted(principal);
@@ -60,14 +68,18 @@ export class CloudBrowserProvider implements BrowserProvider {
     return data;
   }
 
-  private credential(principal: BrowserPrincipal, sessionId: string): SessionCredential {
-    const value = this.credentials.get(sessionId);
-    if (!value || value.ownerId !== principal.userId) throw new Error('Cloud session is unavailable to this user; create a new session.');
+  private async credential(principal: BrowserPrincipal, sessionId: string): Promise<{ token: string; expiresAt: string | null }> {
+    const value = await this.credentialStore.get(principal.userId, sessionId);
+    if (!value) throw new Error('Cloud session is unavailable to this user; create a new session.');
+    if (value.expiresAt && Date.parse(value.expiresAt) <= Date.now()) {
+      await this.credentialStore.delete(principal.userId, sessionId);
+      throw new Error('Cloud session has expired; create a new session.');
+    }
     return value;
   }
 
   private async action(principal: BrowserPrincipal, sessionId: string, name: string, payload: Record<string, unknown> = {}): Promise<ManagerResponse> {
-    const credential = this.credential(principal, sessionId);
+    const credential = await this.credential(principal, sessionId);
     return this.request(principal, '/v1/sessions/' + encodeURIComponent(sessionId) + '/actions', 'POST', {
       sessionToken: credential.token, action: name, payload,
     });
@@ -78,7 +90,7 @@ export class CloudBrowserProvider implements BrowserProvider {
       const data = await this.request(principal, '/v1/sessions', 'POST', options?.startUrl ? { url: options.startUrl } : {});
       if (!data.sessionId || !data.sessionToken) return failed('INVALID_MANAGER_RESPONSE', 'Cloud session manager did not return session credentials.');
       const expiresAt = typeof data.expiresAt === 'string' ? data.expiresAt : null;
-      this.credentials.set(String(data.sessionId), { token: String(data.sessionToken), ownerId: principal.userId, expiresAt });
+      await this.credentialStore.save(principal.userId, String(data.sessionId), String(data.sessionToken), expiresAt);
       return { ok: true, verified: true, result: {
         sessionId: String(data.sessionId), provider: 'cloud',
         createdAt: new Date().toISOString(), expiresAt,
@@ -91,9 +103,9 @@ export class CloudBrowserProvider implements BrowserProvider {
 
   async closeSession(principal: BrowserPrincipal, sessionId: string): Promise<ProviderActionResult<{ closed: boolean }>> {
     try {
-      const credential = this.credential(principal, sessionId);
+      const credential = await this.credential(principal, sessionId);
       await this.request(principal, '/v1/sessions/' + encodeURIComponent(sessionId), 'DELETE', { sessionToken: credential.token });
-      this.credentials.delete(sessionId);
+      await this.credentialStore.delete(principal.userId, sessionId);
       return { ok: true, verified: true, result: { closed: true } };
     } catch (error) {
       return failed('CLOUD_SESSION_CLOSE_FAILED', error instanceof Error ? error.message : 'Could not close cloud session.', true);
