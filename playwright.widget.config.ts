@@ -12,7 +12,6 @@ export default defineConfig({
     colorScheme: "light",
     reducedMotion: "no-preference",
     launchOptions: {
-      executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium",
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     },
   },
