@@ -45,7 +45,7 @@ try {
     "browser_launch", "browser_navigate", "browser_get_state", "browser_screenshot",
     "browser_click", "browser_type", "browser_fill", "browser_scroll", "browser_wait",
     "browser_press", "browser_hover", "browser_extract", "browser_select", "browser_set_viewport",
-    "browser_new_tab", "browser_switch_tab", "browser_close_tab", "browser_close",
+    "browser_new_tab", "browser_switch_tab", "browser_close_tab", "browser_close", "browser_upload", "browser_download",
   ]) assert.ok(names.has(name), `MCP tools/list is missing ${name}`);
   console.log(`MCP initialization and tools/list passed (${names.size} tools).`);
 
