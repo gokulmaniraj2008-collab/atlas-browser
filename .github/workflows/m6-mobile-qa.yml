@@ -2,7 +2,7 @@ name: Atlas Browser M6 Mobile QA
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/supabase-login]
   pull_request:
     branches: [main]
   workflow_dispatch:
