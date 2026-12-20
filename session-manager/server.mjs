@@ -542,7 +542,9 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       json(res, 405, { error: "Method not allowed for this route." });
     } catch (error) {
       const status = error.status ?? (error.code === "CONFIRMATION_REQUIRED" ? 403 : 400);
-      json(res, status, { error: safeMessage(error), code: error.code });
+      const message = safeMessage(error);
+      if (status >= 500) console.error(JSON.stringify({ event: "atlas.session_manager_error", path: url.pathname, status, code: error.code ?? null, message }));
+      json(res, status, { error: message, code: error.code });
     }
   }
 
