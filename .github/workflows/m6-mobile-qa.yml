@@ -32,6 +32,12 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: TypeScript build
         run: npm run build
+      - name: Unit, security, session-manager and widget tests
+        run: npm test
+      - name: Deployed MCP and real Chromium smoke test
+        run: npm run test:mcp:smoke
+        env:
+          ATLAS_MCP_URL: https://atlas-browser-mcp-git-main-gokulmaniraj2008-collabs-projects.vercel.app/mcp
       - name: Mobile browser tests
         run: npm run test:mobile
         env:
