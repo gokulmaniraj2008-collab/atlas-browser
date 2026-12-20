@@ -302,7 +302,16 @@ export function createSessionManager({ env = process.env, connectBrowser = async
       for (const item of links) {
         try { const url = await validatePublicUrl(String(item.url)); safeLinks.push({ title: String(item.title || "").trim(), url: url.href }); } catch { /* Ignore unsafe or non-web links. */ }
       }
-      return { ...(await state(session)), extractedText: text, links: safeLinks };
+      const metadata = {
+        title: await page.title().catch(() => ""),
+        description: await page.locator('meta[name="description"]').getAttribute("content").catch(() => null),
+        canonical: await page.locator('link[rel="canonical"]').getAttribute("href").catch(() => null),
+        headings: await page.locator("h1,h2,h3").evaluateAll((nodes) => nodes.slice(0, 30).map((node) => ({ level: node.tagName.toLowerCase(), text: (node.textContent || "").trim().slice(0, 300) })).filter((item) => item.text)).catch(() => []),
+      };
+      const structuredData = await page.locator('script[type="application/ld+json"]').evaluateAll((nodes) => nodes.slice(0, 10).map((node) => (node.textContent || "").trim()).filter(Boolean).map((raw) => {
+        try { return JSON.parse(raw); } catch { return raw.slice(0, 4000); }
+      })).catch(() => []);
+      return { ...(await state(session)), extractedText: text, links: safeLinks, metadata, structuredData };
     }
     if (action === "scroll") {
       const deltaX = Math.max(-3000, Math.min(3000, Number(payload.deltaX ?? 0)));
