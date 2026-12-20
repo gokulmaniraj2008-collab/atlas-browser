@@ -4,7 +4,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 
 const endpoint = process.env.ATLAS_MCP_URL;
 if (!endpoint) throw new Error("ATLAS_MCP_URL must point to the deployed Atlas /mcp endpoint.");
-const fixtureUrl = new URL("/atlas-test-fixture.html", endpoint).toString();
+const fixtureUrl = new URL("/atlas-test-fixture.html?seed=1", endpoint).toString();
 
 let client;
 let transport;
