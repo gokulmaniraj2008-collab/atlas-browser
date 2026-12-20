@@ -74,13 +74,13 @@ export function registerBrowserTools(s: any, clientKey: string, registry: Browse
     ...sessionFields, selector: z.string().max(300).optional(), text: z.string().max(300).optional(),
   }, async (args) => result(await act(args, "click", { selector: args.selector, text: args.text }), "Clicked the requested visible browser element."));
 
-  register(s, "browser_type", "Type into browser field", "Fill a visible page input selected by CSS. Credential and sensitive account inputs require explicit user confirmation. Use browser_upload for file inputs; never pass arbitrary JavaScript.", {
+  register(s, "browser_type", "Type into browser field", "Fill a visible page input selected by CSS. Credential and sensitive account inputs remain blocked pending signed approval support. Use browser_upload for file inputs; never pass arbitrary JavaScript.", {
     ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000),
   }, async (args) => result(await act(args, "type", { selector: args.selector, text: args.text }), "Typed into the visible browser field."));
 
-  register(s, "browser_fill", "Fill browser field", "Fill a visible form field using Playwright locator.fill. Credential and sensitive account fields require explicit user confirmation. Use browser_upload for file inputs.", {
-    ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000), confirmedSensitiveAction: sensitiveFlag,
-  }, async (args) => result(await act(args, "fill", { selector: args.selector, text: args.text, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Filled the visible browser field."));
+  register(s, "browser_fill", "Fill browser field", "Fill a visible form field using Playwright locator.fill. Credential and sensitive account fields remain blocked pending signed approval support. Use browser_upload for file inputs.", {
+    ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000),
+  }, async (args) => result(await act(args, "fill", { selector: args.selector, text: args.text }), "Filled the visible browser field."));
 
   register(s, "browser_wait", "Wait for page element", "Wait for a CSS selector to become visible or hidden, with a bounded timeout.", {
     ...sessionFields, selector: z.string().min(1).max(300), state: z.enum(["visible", "hidden"]).optional(), timeoutMs: z.number().int().min(250).max(15000).optional(),
@@ -90,12 +90,12 @@ export function registerBrowserTools(s: any, clientKey: string, registry: Browse
     ...sessionFields, selector: z.string().min(1).max(300), value: z.string().max(500),
   }, async (args) => result(await act(args, "select", { selector: args.selector, value: args.value }), "Selected the requested dropdown option."));
   register(s, "browser_upload", "Upload file to webpage", "Upload a user-provided file to a page input[type=file]. Files are limited to 3 MB; is disabled until signed, one-time approval support is implemented. Supply base64 file bytes.", {
-    ...sessionFields, selector: z.string().min(1).max(300), filename: z.string().min(1).max(180), mimeType: z.string().max(120).optional(), contentBase64: z.string().min(1).max(4_200_000), confirmedSensitiveAction: sensitiveFlag,
-  }, async (args) => result(await act(args, "upload", { selector: args.selector, filename: args.filename, mimeType: args.mimeType, contentBase64: args.contentBase64, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Uploaded " + args.filename + " to the webpage."));
+    ...sessionFields, selector: z.string().min(1).max(300), filename: z.string().min(1).max(180), mimeType: z.string().max(120).optional(), contentBase64: z.string().min(1).max(4_200_000),
+  }, async (args) => result(await act(args, "upload", { selector: args.selector, filename: args.filename, mimeType: args.mimeType, contentBase64: args.contentBase64 }), "Uploaded " + args.filename + " to the webpage."));
   register(s, "browser_download", "Download file from webpage", "Click a visible download link or button, wait for the browser download, and return the saved file as base64 (maximum 3 MB). Is disabled until signed, one-time approval support is implemented.", {
-    ...sessionFields, selector: z.string().min(1).max(300), timeoutMs: z.number().int().min(1000).max(15000).optional(), confirmedSensitiveAction: sensitiveFlag,
+    ...sessionFields, selector: z.string().min(1).max(300), timeoutMs: z.number().int().min(1000).max(15000).optional(),
   }, async (args) => {
-    const data = await act(args, "download", { selector: args.selector, timeoutMs: args.timeoutMs, confirmedSensitiveAction: args.confirmedSensitiveAction });
+    const data = await act(args, "download", { selector: args.selector, timeoutMs: args.timeoutMs });
     const file = data.downloadedFile;
     return result(data, file ? "Downloaded " + file.filename + " (" + file.size + " bytes)." : "Download completed.");
   });
