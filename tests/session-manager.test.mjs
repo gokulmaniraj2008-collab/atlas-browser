@@ -386,3 +386,30 @@ test("browser routing permits embedded data and blob resources but blocks privat
     assert.equal(privateRoute.aborted, true);
   } finally { await manager.close(); }
 });
+
+
+test("new tab falls back to a protected isolated context when the active context hangs", async () => {
+  const fakeBrowser = new FakeBrowser();
+  fakeBrowser.context.newPage = () => new Promise(() => {});
+  const fallbackContext = new FakeContext();
+  const fallbackPage = new FakePage();
+  fallbackContext.pageList = [fallbackPage];
+  fallbackPage.context = () => fallbackContext;
+  fakeBrowser.newPage = async () => fallbackPage;
+  const manager = createSessionManager({
+    env: { SESSION_MANAGER_TOKEN: "test-internal-token", BROWSER_NEW_TAB_CONTEXT_TIMEOUT_MS: "250" },
+    connectBrowser: async () => fakeBrowser,
+  });
+  const address = await manager.listen(0, "127.0.0.1");
+  const base = "http://127.0.0.1:" + address.port;
+  try {
+    const session = await (await fetch(base + "/v1/sessions", { method: "POST", headers: jsonHeaders(), body: "{}" })).json();
+    const response = await fetch(base + "/v1/sessions/" + session.sessionId + "/actions", {
+      method: "POST", headers: jsonHeaders(), body: JSON.stringify({ sessionToken: session.sessionToken, action: "newTab" }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.tabs.length, 2);
+    assert.ok(result.activeTabId);
+  } finally { await manager.close(); }
+});
