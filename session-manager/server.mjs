@@ -231,6 +231,62 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       const result = await state(session);
       return { ...result, screenshot: image.toString("base64"), mimeType: "image/jpeg", screenshotMode: selector ? "element" : payload.fullPage === true ? "full-page" : "viewport" };
     }
+    if (action === "clickAt") {
+      const x = Number(payload.x);
+      const y = Number(payload.y);
+      const viewport = page.viewportSize();
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !viewport || x < 0 || y < 0 || x >= viewport.width || y >= viewport.height) {
+        throw new Error("Click coordinates are outside the active browser viewport.");
+      }
+      const target = await page.evaluate(({ x, y }) => {
+        const element = document.elementFromPoint(x, y);
+        if (!element) return null;
+        const node = element.closest("a,button,input,textarea,select,[role=button],[role=link],[contenteditable=true],form") || element;
+        return {
+          tag: node.tagName.toLowerCase(),
+          type: node.getAttribute("type") || "",
+          autocomplete: node.getAttribute("autocomplete") || "",
+          download: node.hasAttribute("download"),
+          text: (node.innerText || node.getAttribute("aria-label") || node.getAttribute("title") || node.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 500),
+          href: node.getAttribute("href") || "",
+        };
+      }, { x, y });
+      if (!target) throw new Error("No page element exists at that position.");
+      const sensitive = target.type === "submit" || target.download ||
+        /password|one-time-code|cc-|current-password|new-password/i.test(target.autocomplete) ||
+        SENSITIVE_ACTION.test(target.text) ||
+        /(?:checkout|purchase|payment|delete-account|signout|logout)/i.test(target.href);
+      if (sensitive && payload.confirmedSensitiveAction !== true) {
+        throw Object.assign(new Error("This page control may submit a login, payment, download, or account change. Confirm the action in Atlas tools before clicking."), { code: "CONFIRMATION_REQUIRED" });
+      }
+      await page.mouse.click(x, y, { timeout: ACTION_TIMEOUT_MS });
+      return state(session);
+    }
+    if (action === "keyboardType") {
+      const text = String(payload.text ?? "");
+      if (text.length > 5000) throw new Error("Keyboard text must be 5,000 characters or fewer.");
+      const target = await page.evaluate(() => {
+        const element = document.activeElement;
+        if (!element) return null;
+        return {
+          tag: element.tagName.toLowerCase(),
+          type: element.getAttribute("type") || "",
+          autocomplete: element.getAttribute("autocomplete") || "",
+          editable: element.isContentEditable,
+        };
+      });
+      if (!target || !["input", "textarea"].includes(target.tag) && !target.editable) {
+        throw new Error("Click a text field on the page before typing.");
+      }
+      if (target.type === "file") throw new Error("File upload through Atlas is not supported.");
+      const sensitive = target.type === "password" ||
+        /password|one-time-code|cc-/i.test(target.autocomplete);
+      if (sensitive && payload.confirmedSensitiveAction !== true) {
+        throw Object.assign(new Error("This field appears to contain credentials or sensitive account data. Confirm before typing."), { code: "CONFIRMATION_REQUIRED" });
+      }
+      await page.keyboard.insertText(text);
+      return state(session);
+    }
     if (action === "click") {
       const selector = String(payload.selector ?? "").trim();
       const text = String(payload.text ?? "").trim();
