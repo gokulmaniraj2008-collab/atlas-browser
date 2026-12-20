@@ -35,10 +35,14 @@ export class BrowserOrchestrator {
   async createSession(principal: BrowserPrincipal, options: { startUrl?: string } = {}, providerId?: BrowserProviderId): Promise<ProviderActionResult<ProviderSession>> {
     const provider = this.resolve(providerId);
     if (!provider) return failure('PROVIDER_UNAVAILABLE', 'The selected browser provider is not configured.');
+    if (options.startUrl && !/^https?:\/\//i.test(options.startUrl)) return failure('INVALID_START_URL', 'Only HTTP and HTTPS start URLs are supported.');
     try {
-      if (options.startUrl && !/^https?:\/\//i.test(options.startUrl)) return failure('INVALID_START_URL', 'Only HTTP and HTTPS start URLs are supported.');
       const capabilities = await provider.capabilities(principal);
       if (!capabilities.tabs) return failure('CAPABILITY_MISMATCH', 'The selected provider cannot manage browser tabs.');
+    } catch (error) {
+      return failure('PROVIDER_UNAVAILABLE', error instanceof Error ? error.message : 'Selected provider is unavailable.', true);
+    }
+    try {
       const result = await provider.createSession(principal, options);
       if (result.ok && result.result?.provider !== provider.id) {
         if (result.result?.sessionId) await provider.closeSession(principal, result.result.sessionId).catch(() => undefined);
