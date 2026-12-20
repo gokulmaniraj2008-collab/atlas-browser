@@ -41,3 +41,10 @@ Existing API routes remain in place during migration. Do not change the current 
 
 ## Verification status
 This branch adds the versioned schema and architecture record. It does not yet implement the adapter, unified identity, cloud workflows, persistent memory, voice, or cross-provider routing. CI must validate the schema and existing regression suites before this change is considered complete.
+
+
+## Adapter implementation update
+- `api/cloudBrowserProvider.ts` now maps the versioned provider contract to the existing Render session-manager API.
+- `api/providerRegistry.ts` provides explicit provider registration.
+- Cloud session tokens are never exposed through the provider-neutral API. The adapter requires an injected `CloudSessionCredentialStore`; production wiring must use encrypted durable storage with per-user authorization. A process-local map is deliberately not used because Vercel functions are not guaranteed to share memory.
+- The adapter is not yet wired into the MCP route. Do not expose it until the application supplies a verified principal and a production credential-store implementation.
