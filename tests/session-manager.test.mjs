@@ -159,9 +159,9 @@ class FakePage {
   mouse = { wheel: async (x, y) => { this.lastScroll = [x, y]; } };
 }
 class FakeContext {
-  constructor() { this.pageList = [new FakePage()]; }
+  constructor() { const page = new FakePage(); page.context = () => this; this.pageList = [page]; }
   pages() { return this.pageList.filter((page) => !page.isClosed()); }
-  async newPage() { const page = new FakePage(); this.pageList.push(page); return page; }
+  async newPage() { const page = new FakePage(); page.context = () => this; this.pageList.push(page); return page; }
   async route() {}
 }
 class FakeBrowser {
