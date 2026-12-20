@@ -146,7 +146,7 @@ test("browser fill, wait, keyboard, hover and extraction actions are dispatched"
       const response = await fetch(`${base}/v1/sessions/${session.sessionId}/actions`, {
         method: "POST", headers: jsonHeaders(), body: JSON.stringify({ sessionToken: session.sessionToken, action: name, payload }),
       });
-      assert.equal(response.status, 200, await response.text());
+      if (response.status !== 200) throw new Error(await response.text());
       return response.json();
     };
     await action("fill", { selector: "input[name=q]", text: "atlas browser" });
