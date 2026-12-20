@@ -1,4 +1,5 @@
 import http from "node:http";
+import { readFile } from "node:fs/promises";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -8,7 +9,8 @@ import bundledChromium from "@sparticuz/chromium";
 const DEFAULT_TTL_MS = 15 * 60_000;
 const MAX_TTL_MS = 60 * 60_000;
 const DEFAULT_MAX_SESSIONS = 4;
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const MAX_TRANSFER_BYTES = 3 * 1024 * 1024;
 const ACTION_TIMEOUT_MS = 15_000;
 const DNS_LOOKUP_TIMEOUT_MS = 4_000;
 const MAX_TEXT_CHARS = 12_000;
@@ -421,6 +423,46 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       if (!(await locator.isVisible({ timeout: 3_000 }).catch(() => false))) throw new Error("The requested dropdown is not visible.");
       await locator.selectOption(value, { timeout: ACTION_TIMEOUT_MS });
       return state(session);
+    }
+    if (action === "upload") {
+      if (payload.confirmedSensitiveAction !== true) throw Object.assign(new Error("File upload requires explicit user confirmation."), { code: "CONFIRMATION_REQUIRED" });
+      const selector = String(payload.selector ?? "").trim();
+      const encoded = String(payload.contentBase64 ?? "");
+      if (!selector || selector.length > 300 || !encoded || encoded.length > 4_200_000) throw new Error("Provide a file input selector and a base64 file up to 3 MB.");
+      const buffer = Buffer.from(encoded, "base64");
+      if (!buffer.length || buffer.length > MAX_TRANSFER_BYTES || buffer.toString("base64").replace(/=+$/,"") !== encoded.replace(/=+$/,"")) throw new Error("The uploaded file is empty, invalid, or larger than 3 MB.");
+      const locator = page.locator(selector).first();
+      if (!(await locator.count())) throw new Error("The requested file input was not found.");
+      if ((await locator.getAttribute("type").catch(() => "")) !== "file") throw new Error("The upload target must be an input[type=file].");
+      const filename = String(payload.filename ?? "upload.bin").replace(/[\\/:*?"<>|]/g, "_").slice(0, 180) || "upload.bin";
+      const mimeType = /^[\w.+-]+\/[\w.+-]+$/.test(String(payload.mimeType ?? "")) ? String(payload.mimeType) : "application/octet-stream";
+      await locator.setInputFiles({ name: filename, mimeType, buffer }, { timeout: ACTION_TIMEOUT_MS });
+      return { ...(await state(session)), uploadedFile: { filename, mimeType, size: buffer.length } };
+    }
+    if (action === "download") {
+      if (payload.confirmedSensitiveAction !== true) throw Object.assign(new Error("File download requires explicit user confirmation."), { code: "CONFIRMATION_REQUIRED" });
+      const selector = String(payload.selector ?? "").trim();
+      if (!selector || selector.length > 300) throw new Error("Provide a CSS selector for the download link or button.");
+      const locator = page.locator(selector).first();
+      if (!(await locator.isVisible({ timeout: 3_000 }).catch(() => false))) throw new Error("The requested download control is not visible.");
+      const timeoutMs = Math.max(1_000, Math.min(15_000, Number(payload.timeoutMs ?? 10_000)));
+      const downloadEvent = page.waitForEvent("download", { timeout: timeoutMs });
+      let download;
+      try {
+        await locator.click({ timeout: ACTION_TIMEOUT_MS });
+        download = await downloadEvent;
+      } catch (error) {
+        downloadEvent.catch(() => undefined);
+        throw error;
+      }
+      const filePath = await download.path();
+      if (!filePath) throw new Error("The browser download did not produce a saved file.");
+      const buffer = await readFile(filePath);
+      if (!buffer.length || buffer.length > MAX_TRANSFER_BYTES) throw new Error("The downloaded file is empty or exceeds the 3 MB transfer limit.");
+      const filename = String(download.suggestedFilename() ?? "download.bin").replace(/[\\/:*?"<>|]/g, "_").slice(0, 180) || "download.bin";
+      const extension = filename.split(".").pop()?.toLowerCase() ?? "";
+      const mimeType = ({ pdf: "application/pdf", txt: "text/plain", csv: "text/csv", json: "application/json", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", zip: "application/zip" })[extension] ?? "application/octet-stream";
+      return { ...(await state(session)), downloadedFile: { filename, mimeType, size: buffer.length, contentBase64: buffer.toString("base64") } };
     }
     if (action === "setViewport") {
       const width = Math.max(320, Math.min(1920, Math.round(Number(payload.width ?? 1280))));
