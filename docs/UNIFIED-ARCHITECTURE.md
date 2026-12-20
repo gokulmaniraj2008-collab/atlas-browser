@@ -28,7 +28,7 @@ Unify the existing hosted and Electron browser implementations behind a stable p
 5. The Supabase credential table has RLS enabled and no anon/authenticated policies; only the service role is granted access.
 6. Keep the AES-256-GCM encryption key separate from Supabase keys and store it only in Vercel server environment variables.
 7. Validate public URLs and redirects at the browser network boundary.
-8. Consequential actions must require explicit user confirmation; the current UI/tool confirmation flag is a migration-stage mechanism and still needs a signed, short-lived approval record before production-grade approval assurance.
+8. Consequential actions must require explicit user confirmation. The cloud MCP no longer accepts caller-supplied `confirmedSensitiveAction` booleans as authorization; sensitive clicks, credential fills and file transfers fail closed until a signed, short-lived, one-time approval flow is implemented end-to-end.
 
 ## Cloud deployment prerequisites
 Apply `supabase/migrations/20261220000100_atlas_browser_session_credentials.sql` to the linked Supabase project before creating cloud sessions. Configure these Vercel server-side variables:
@@ -46,7 +46,7 @@ Generate a separate encryption key, for example with `openssl rand -base64 32`. 
 - Render browser/page state remains in process memory; a Render restart or free-tier spin-down closes active sessions. Only session capability credentials are durable.
 - The Supabase migration must be applied in the actual project; repository code cannot prove that remote schema is deployed.
 - The desktop app still needs a verified login/session principal before its provider adapter can be exposed through public routes.
-- A signed approval-token flow, distributed rate limiting, durable cloud browser state, cross-deployment provider discovery, shared identity and session-to-provider mapping remain future work. Cloud MCP calls default to the cloud provider; an explicit local selection currently fails closed because no local adapter is registered in the cloud deployment. Callers must retain the same provider selection for all actions on a session.
+- Signed, short-lived, one-time approval tokens and a trusted user-confirmation surface remain future work; sensitive cloud actions are intentionally blocked until that flow is complete. Distributed rate limiting, durable cloud browser state, cross-deployment provider discovery, shared identity and session-to-provider mapping also remain future work. Cloud MCP calls default to the cloud provider; an explicit local selection currently fails closed because no local adapter is registered in the cloud deployment. Callers must retain the same provider selection for all actions on a session.
 - The provider contract is an integration boundary, not a claim that every feature has identical behavior on both engines.
 
 ## Verification
