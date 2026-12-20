@@ -168,25 +168,21 @@ async function readBody(req) {
   catch { throw Object.assign(new Error("Request body must be valid JSON."), { status: 400 }); }
 }
 
-function visibleState(session) {
+async function visibleState(session) {
   const pages = sessionPages(session);
   for (const page of pages) if (!session.pageIds.has(page)) session.pageIds.set(page, randomUUID());
-  const tabs = pages.map((page) => ({
+  const resolvedTabs = await Promise.all(pages.map(async (page) => ({
     tabId: session.pageIds.get(page),
     url: page.url(),
-    title: "",
+    title: await withTimeout(page.title(), 1_500, "Page title timed out.").catch(() => ""),
     active: page === session.activePage,
-  }));
-  return Promise.all(tabs.map(async (tab, index) => {
-    const page = pages[index];
-    tab.title = await page.title().catch(() => "");
-    return tab;
-  })).then(async (resolvedTabs) => {
-    const page = session.activePage && !session.activePage.isClosed() ? session.activePage : pages[0];
-    if (page) session.activePage = page;
-    const text = page ? await page.locator("body").innerText({ timeout: 3_000 }).catch(() => "") : "";
-    return { actionStatus: "ok", currentUrl: page?.url() ?? "", title: page ? await page.title().catch(() => "") : "", pageText: text.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS), tabs: resolvedTabs, activeTabId: page ? session.pageIds.get(page) ?? null : null, expiresAt: new Date(session.expiresAt).toISOString() };
-  });
+  })));
+  const page = session.activePage && !session.activePage.isClosed() ? session.activePage : pages[0];
+  if (page) session.activePage = page;
+  const text = page ? await page.locator("body").innerText({ timeout: 3_000 }).catch(() => "") : "";
+  const activeTabId = page ? session.pageIds.get(page) ?? null : null;
+  const title = resolvedTabs.find((tab) => tab.tabId === activeTabId)?.title ?? "";
+  return { actionStatus: "ok", currentUrl: page?.url() ?? "", title, pageText: text.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS), tabs: resolvedTabs, activeTabId, expiresAt: new Date(session.expiresAt).toISOString() };
 }
 
 export function createSessionManager({ env = process.env, connectBrowser = connectBundledChromium, now = () => Date.now() } = {}) {
