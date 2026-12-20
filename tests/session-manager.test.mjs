@@ -365,10 +365,15 @@ test("session capability isolates owners, supports real action dispatch and clos
 
 test("reload tolerates slow DOMContentLoaded after navigation commits", async () => {
   const fakeBrowser = new FakeBrowser();
-  const page = fakeBrowser.context.pages()[0];
-  page.reload = async () => { page.address = "https://example.com/reloaded"; };
-  page.waitForLoadState = async (_state, options) => {
-    if (options?.timeout === 5_000) throw new Error("Timeout 5000ms exceeded");
+  fakeBrowser.newContext = async () => {
+    fakeBrowser.context = new FakeContext();
+    fakeBrowser.contextList.push(fakeBrowser.context);
+    const page = fakeBrowser.context.pages()[0];
+    page.reload = async () => { page.address = "https://example.com/reloaded"; };
+    page.waitForLoadState = async (_state, options) => {
+      if (options?.timeout === 5_000) throw new Error("Timeout 5000ms exceeded");
+    };
+    return fakeBrowser.context;
   };
   const manager = createSessionManager({ env: { SESSION_MANAGER_TOKEN: "test-internal-token" }, connectBrowser: async () => fakeBrowser });
   const address = await manager.listen(0, "127.0.0.1");
@@ -389,7 +394,12 @@ test("reload tolerates slow DOMContentLoaded after navigation commits", async ()
 test("browser routing permits embedded data and blob resources but blocks private network URLs", async () => {
   let routeHandler;
   const fakeBrowser = new FakeBrowser();
-  fakeBrowser.context.route = async (_pattern, handler) => { routeHandler = handler; };
+  fakeBrowser.newContext = async () => {
+    fakeBrowser.context = new FakeContext();
+    fakeBrowser.contextList.push(fakeBrowser.context);
+    fakeBrowser.context.route = async (_pattern, handler) => { routeHandler = handler; };
+    return fakeBrowser.context;
+  };
   const manager = createSessionManager({ env: { SESSION_MANAGER_TOKEN: "test-internal-token" }, connectBrowser: async () => fakeBrowser });
   const address = await manager.listen(0, "127.0.0.1");
   const base = "http://127.0.0.1:" + address.port;
@@ -444,14 +454,19 @@ test("new tab falls back to a protected isolated context when the active context
 
 test("browser uploads and downloads bounded files with explicit confirmation", async () => {
   const fakeBrowser = new FakeBrowser();
-  const page = fakeBrowser.context.pages()[0];
   const downloadPath = "/tmp/atlas-browser-transfer-test.txt";
   await writeFile(downloadPath, "download payload");
-  page.downloadPath = downloadPath;
-  page.locator = function(selector) {
-    const locator = FakePage.prototype.locator.call(this, selector);
-    locator.getAttribute = async (name) => name === "type" ? "file" : null;
-    return locator;
+  fakeBrowser.newContext = async () => {
+    fakeBrowser.context = new FakeContext();
+    fakeBrowser.contextList.push(fakeBrowser.context);
+    const page = fakeBrowser.context.pages()[0];
+    page.downloadPath = downloadPath;
+    page.locator = function(selector) {
+      const locator = FakePage.prototype.locator.call(this, selector);
+      locator.getAttribute = async (name) => name === "type" ? "file" : null;
+      return locator;
+    };
+    return fakeBrowser.context;
   };
   const manager = createSessionManager({
     env: { SESSION_MANAGER_TOKEN: "test-internal-token" },
