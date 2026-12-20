@@ -4,9 +4,9 @@ Atlas Browser is an experimental MCP browser app with a mobile-responsive reader
 
 ## Standalone browser website
 
-The repository root now serves a Chrome-inspired Atlas Browser interface at `/`. It uses the same Render-managed, real Playwright Chromium engine as the MCP tools; the website does not fake page rendering with an iframe. The UI includes tabs, omnibox/Google search, back/forward/reload, bookmarks, local history, page screenshots, a browser-tools panel (click, fill, extract, refresh screenshot), keyboard shortcuts, mobile layout and session reconnection within the same browser tab. Browser sessions are capability-token protected; the server-to-server Render secret stays on Vercel.
+The repository root now serves a Chrome-inspired Atlas Browser interface at `/`. It uses the same Render-managed, real Playwright Chromium engine as the MCP tools; the website does not fake page rendering with an iframe. The UI includes Supabase sign-in, tabs, omnibox/Google search, back/forward/reload, bookmarks, local history, page screenshots, a browser-tools panel (click, fill, extract, upload/download), keyboard shortcuts, mobile layout and session reconnection within the same browser tab. Session capability tokens are encrypted and held server-side; the UI receives only session IDs.
 
-The standalone UI calls `/api/browser-ui`, a same-origin Vercel proxy. It supports `health`, `launch`, `action` and `close` operations and forwards only an allow-listed set of Playwright actions to Render.
+The standalone UI calls `/api/browser-ui`, a same-origin Vercel proxy. It supports `health`, `auth-config`, `launch`, `action` and `close` operations. All session operations require a valid Supabase bearer token; the authenticated owner is derived server-side.
 
 ## Current capabilities
 
@@ -14,7 +14,7 @@ The standalone UI calls `/api/browser-ui`, a same-origin Vercel proxy. It suppor
 - `open_page`: fetches public HTML/plain text, validates redirects, caps streamed response data, and extracts a title, readable text, and sanitized links. Page scripts do not execute inside the reader; script-heavy pages may be incomplete.
 - `get_screenshot`: captures a public URL in a temporary isolated session managed by Render's local Chromium process.
 - Persistent browser tools: `browser_launch`, `browser_navigate`, `browser_click`, `browser_type`, `browser_scroll`, `browser_back`, `browser_forward`, `browser_reload`, `browser_get_state`, `browser_screenshot`, `browser_new_tab`, `browser_switch_tab`, `browser_close_tab`, `browser_close`, and `browser_youtube_play`.
-- The Vercel MCP gateway calls the Render session manager over HTTPS. Session IDs and per-session capability tokens are separate from the server-to-server bearer token.
+- The Vercel MCP gateway uses the provider registry and a cloud adapter to call Render over HTTPS. Per-session capability tokens are AES-256-GCM encrypted in Supabase and never returned to MCP tools or the browser UI.
 - The standalone website and in-chat widget provide address navigation, Back/Forward/Reload, tab controls, visible click/type/scroll actions, screenshots, status and session expiry.
 - `browser_youtube_play` reports playback only when advancing video time is observed; audio output is not verified. Autoplay blocks, consent screens and anti-bot interstitials are reported as unconfirmed/errors.
 
@@ -44,11 +44,14 @@ Set these encrypted Production environment variables in the linked Vercel projec
 
 - `SESSION_MANAGER_URL=https://atlas-browser-g4ah.onrender.com` (use the actual public URL of your Render service).
 - `SESSION_MANAGER_TOKEN`: exactly the same secret configured on Render.
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY`: Supabase Auth project URL and public anon key.
+- `SUPABASE_SERVICE_ROLE_KEY`: server-only key used to access the credential table; never expose it to the browser.
+- `ATLAS_SESSION_ENCRYPTION_KEY`: independent 32-byte key, encoded as base64 or 64 hexadecimal characters; generate with `openssl rand -base64 32`.
 
 Optional:
 - `TAVILY_API_KEY`: enables Tavily as the primary search provider; without it, Bing RSS and DuckDuckGo fallbacks are used.
 
-Redeploy Vercel after changing environment variables. The standalone browser website is served at the project root:
+Before creating cloud sessions, apply `supabase/migrations/20261220000100_atlas_browser_session_credentials.sql` to the linked Supabase project. Then redeploy Vercel after changing environment variables. The standalone browser website is served at the project root:
 
 `https://atlas-browser-mcp.vercel.app/`
 
@@ -60,7 +63,8 @@ The production MCP URL is:
 
 - Render Free services may spin down after inactivity. In-memory browser sessions are lost on spin-down, restart, deploy or instance replacement. A paid always-on service is needed for dependable session continuity.
 - This prototype uses one Render process. Multiple instances require durable shared session storage or single-instance routing.
-- Authenticated browsing is performed through the visible browser UI; Atlas does not collect or store user passwords.
+- Supabase Auth handles Atlas account sign-in. Atlas does not collect or store passwords for websites visited inside the browser.
+- Only session capability credentials are durable; live Chromium browser contexts and tabs remain in Render process memory and are lost on restart or spin-down.
 - Application URL/IP checks are defense in depth, not a replacement for network-level egress controls. Review DNS rebinding, browser subresource routing and provider/network controls before production use.
 - Only public HTTP/HTTPS targets without embedded credentials are accepted for direct navigation. Browser contexts also screen disallowed requests and redirects.
 
@@ -88,7 +92,7 @@ A Vercel deployment marked READY confirms the build/deployment, not a successful
 
 ## Security
 
-Only public HTTP/HTTPS URLs without embedded credentials are accepted for direct navigation. Local, private and reserved network addresses are rejected, including resolved host addresses; browser contexts also block disallowed requests and redirects. The reader does not execute page-provided scripts, although Chromium executes website scripts while rendering. Review sensitive actions (sign-in, purchase, account changes, upload/download and credentials) with the user before confirmation; file upload is unsupported.
+Only public HTTP/HTTPS URLs without embedded credentials are accepted for direct navigation. Local, private and reserved network addresses are rejected, including resolved host addresses; browser contexts also block disallowed requests and redirects. The reader does not execute page-provided scripts, although Chromium executes website scripts while rendering. Review sensitive actions (sign-in, purchase, account changes, upload/download and credentials) with the user before confirmation. The current boolean confirmation mechanism still needs a signed, short-lived approval record for production-grade assurance.
 
 ## Roadmap
 
