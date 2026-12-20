@@ -6,7 +6,7 @@ Atlas Browser is an experimental MCP browser app with a mobile-responsive reader
 
 The repository root now serves a Chrome-inspired Atlas Browser interface at `/`. It uses the same Render-managed, real Playwright Chromium engine as the MCP tools; the website does not fake page rendering with an iframe. The UI includes tabs, omnibox/Google search, back/forward/reload, bookmarks, local history, page screenshots, a browser-tools panel (click, fill, extract, refresh screenshot), keyboard shortcuts, mobile layout and session reconnection within the same browser tab. Browser sessions are capability-token protected; the server-to-server Render secret stays on Vercel.
 
-The standalone UI calls `/api/browser-ui`, a same-origin Vercel proxy. It supports `health`, `launch`, `action` and `close` operations and forwards only an allow-listed set of Playwright actions to Render.
+The standalone UI calls `/api/browser-ui`, a same-origin Vercel proxy. It supports public `health` and `auth-config` operations plus authenticated `launch`, `action` and `close` operations. Supabase Auth provides email/password and Google sign-in; the proxy validates every access token against Supabase and derives the Render session owner from the verified user ID. Caller-supplied owner IDs are ignored. The MCP endpoint remains separately authenticated by its configured MCP transport.
 
 ## Current capabilities
 
@@ -60,7 +60,7 @@ The production MCP URL is:
 
 - Render Free services may spin down after inactivity. In-memory browser sessions are lost on spin-down, restart, deploy or instance replacement. A paid always-on service is needed for dependable session continuity.
 - This prototype uses one Render process. Multiple instances require durable shared session storage or single-instance routing.
-- Authenticated browsing is performed through the visible browser UI; Atlas does not collect or store user passwords.
+- The standalone browser UI requires a Supabase account; Atlas sends passwords directly to Supabase Auth and does not store them. Access tokens are stored in that browser's local storage and refreshed through Supabase. The in-chat MCP widget uses the MCP host's separate connection/authentication path.
 - Application URL/IP checks are defense in depth, not a replacement for network-level egress controls. Review DNS rebinding, browser subresource routing and provider/network controls before production use.
 - Only public HTTP/HTTPS targets without embedded credentials are accepted for direct navigation. Browser contexts also screen disallowed requests and redirects.
 
