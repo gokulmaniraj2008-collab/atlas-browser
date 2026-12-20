@@ -10,7 +10,6 @@ const sessionFields = {
   tabId: z.string().uuid().optional(),
   provider: z.enum(["local", "cloud"]).optional(),
 };
-const sensitiveFlag = z.boolean().optional().default(false).describe("Set true only after the user explicitly confirms the sensitive action in this conversation.");
 
 function result(data: any, text = "Browser action completed.") {
   const content: any[] = [{ type: "text", text }];
@@ -57,9 +56,6 @@ export function registerBrowserTools(s: any, clientKey: string, registry: Browse
     unwrap(await orchestrator.execute(principal(), args.sessionId, {
       name: action,
       args: payload,
-      ...(payload.confirmedSensitiveAction === true
-        ? { approval: { approved: true as const, approvalId: "explicit-user-confirmation" } }
-        : {}),
     }, args.provider, args.tabId));
 
   register(s, "browser_launch", "Launch browser", "Create an isolated Chromium session. The session access credential is stored encrypted on the server and is never returned to the MCP client.", {
@@ -74,13 +70,13 @@ export function registerBrowserTools(s: any, clientKey: string, registry: Browse
     ...sessionFields, url: z.string().url(),
   }, async (args) => result(await act(args, "navigate", { url: args.url }), "Navigated the browser."));
 
-  register(s, "browser_click", "Click visible element", "Click a visible element in the browser using a CSS selector or exact visible text. The action is real. Before sensitive login, purchase, upload/download, or account-change actions, obtain explicit user confirmation and set confirmedSensitiveAction=true.", {
-    ...sessionFields, selector: z.string().max(300).optional(), text: z.string().max(300).optional(), confirmedSensitiveAction: sensitiveFlag,
-  }, async (args) => result(await act(args, "click", { selector: args.selector, text: args.text, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Clicked the requested visible browser element."));
+  register(s, "browser_click", "Click visible element", "Click a visible element in the browser using a CSS selector or exact visible text. The action is real. Sensitive login, purchase, upload/download, and account-change actions are currently blocked pending signed, one-time approval support.", {
+    ...sessionFields, selector: z.string().max(300).optional(), text: z.string().max(300).optional(),
+  }, async (args) => result(await act(args, "click", { selector: args.selector, text: args.text }), "Clicked the requested visible browser element."));
 
   register(s, "browser_type", "Type into browser field", "Fill a visible page input selected by CSS. Credential and sensitive account inputs require explicit user confirmation. Use browser_upload for file inputs; never pass arbitrary JavaScript.", {
-    ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000), confirmedSensitiveAction: sensitiveFlag,
-  }, async (args) => result(await act(args, "type", { selector: args.selector, text: args.text, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Typed into the visible browser field."));
+    ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000),
+  }, async (args) => result(await act(args, "type", { selector: args.selector, text: args.text }), "Typed into the visible browser field."));
 
   register(s, "browser_fill", "Fill browser field", "Fill a visible form field using Playwright locator.fill. Credential and sensitive account fields require explicit user confirmation. Use browser_upload for file inputs.", {
     ...sessionFields, selector: z.string().min(1).max(300), text: z.string().max(5000), confirmedSensitiveAction: sensitiveFlag,
@@ -93,10 +89,10 @@ export function registerBrowserTools(s: any, clientKey: string, registry: Browse
   register(s, "browser_select", "Select dropdown option", "Choose an option in a visible HTML select element using its value.", {
     ...sessionFields, selector: z.string().min(1).max(300), value: z.string().max(500),
   }, async (args) => result(await act(args, "select", { selector: args.selector, value: args.value }), "Selected the requested dropdown option."));
-  register(s, "browser_upload", "Upload file to webpage", "Upload a user-provided file to a page input[type=file]. Files are limited to 3 MB; requires explicit user confirmation. Supply base64 file bytes.", {
+  register(s, "browser_upload", "Upload file to webpage", "Upload a user-provided file to a page input[type=file]. Files are limited to 3 MB; is disabled until signed, one-time approval support is implemented. Supply base64 file bytes.", {
     ...sessionFields, selector: z.string().min(1).max(300), filename: z.string().min(1).max(180), mimeType: z.string().max(120).optional(), contentBase64: z.string().min(1).max(4_200_000), confirmedSensitiveAction: sensitiveFlag,
   }, async (args) => result(await act(args, "upload", { selector: args.selector, filename: args.filename, mimeType: args.mimeType, contentBase64: args.contentBase64, confirmedSensitiveAction: args.confirmedSensitiveAction }), "Uploaded " + args.filename + " to the webpage."));
-  register(s, "browser_download", "Download file from webpage", "Click a visible download link or button, wait for the browser download, and return the saved file as base64 (maximum 3 MB). Requires explicit user confirmation.", {
+  register(s, "browser_download", "Download file from webpage", "Click a visible download link or button, wait for the browser download, and return the saved file as base64 (maximum 3 MB). Is disabled until signed, one-time approval support is implemented.", {
     ...sessionFields, selector: z.string().min(1).max(300), timeoutMs: z.number().int().min(1000).max(15000).optional(), confirmedSensitiveAction: sensitiveFlag,
   }, async (args) => {
     const data = await act(args, "download", { selector: args.selector, timeoutMs: args.timeoutMs, confirmedSensitiveAction: args.confirmedSensitiveAction });
