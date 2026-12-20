@@ -21,7 +21,7 @@ export async function authenticateMcp(req: VercelRequest, fetchImpl: typeof fetc
   try { base = new URL(supabaseUrl); } catch { throw new Error("SUPABASE_URL must be a valid HTTPS URL."); }
   if (base.protocol !== "https:") throw new Error("SUPABASE_URL must use HTTPS.");
   const header = req.headers.authorization || "";
-  const match = /^Bearer\\s+(.+)$/i.exec(header);
+  const match = /^Bearer\s+(.+)$/i.exec(header);
   if (!match || match[1].length > 8192) throw new Error("Sign in to Atlas Browser and provide a Supabase access token.");
   const response = await fetchImpl(new URL("/auth/v1/user", base), {
     headers: { apikey: anonKey, Authorization: `Bearer ${match[1]}` },
