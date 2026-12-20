@@ -66,6 +66,38 @@ function safeMessage(error, endpoint) {
   return message.slice(0, 400);
 }
 
+function withTimeout(promise, timeoutMs, message) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), timeoutMs); }),
+  ]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
+async function installPublicUrlGuard(context) {
+  await context.route("**/*", async (route) => {
+    const requestUrl = route.request().url();
+    if (/^(?:data|blob|about):/i.test(requestUrl)) {
+      await route.continue();
+      return;
+    }
+    try {
+      await validatePublicUrl(requestUrl);
+      await route.continue();
+    } catch (error) {
+      let origin = "unknown";
+      try { origin = new URL(requestUrl).origin; } catch { /* Keep the safe placeholder. */ }
+      console.warn(JSON.stringify({ event: "atlas.request.blocked", origin, reason: safeMessage(error) }));
+      await route.abort("blockedbyclient");
+    }
+  });
+}
+
+function sessionPages(session) {
+  const contexts = session.contexts ?? [session.context];
+  return contexts.flatMap((context) => context.pages()).filter((page) => !page.isClosed());
+}
+
 function blockedIp(address) {
   const value = address.toLowerCase().split("%", 1)[0];
   if (isIP(value) === 4) {
@@ -135,7 +167,7 @@ async function readBody(req) {
 }
 
 function visibleState(session) {
-  const pages = session.context.pages().filter((page) => !page.isClosed());
+  const pages = sessionPages(session);
   for (const page of pages) if (!session.pageIds.has(page)) session.pageIds.set(page, randomUUID());
   const tabs = pages.map((page) => ({
     tabId: session.pageIds.get(page),
@@ -183,22 +215,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       const existingContext = browser.contexts()[0];
       const context = existingContext ?? await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: false });
       console.log(JSON.stringify({ event: "atlas.session.context.ready", reused: Boolean(existingContext) }));
-      await context.route("**/*", async (route) => {
-        const requestUrl = route.request().url();
-        if (/^(?:data|blob|about):/i.test(requestUrl)) {
-          await route.continue();
-          return;
-        }
-        try {
-          await validatePublicUrl(requestUrl);
-          await route.continue();
-        } catch (error) {
-          let origin = "unknown";
-          try { origin = new URL(requestUrl).origin; } catch { /* Keep the safe placeholder. */ }
-          console.warn(JSON.stringify({ event: "atlas.request.blocked", origin, reason: safeMessage(error) }));
-          await route.abort("blockedbyclient");
-        }
-      });
+      await installPublicUrlGuard(context);
       console.log(JSON.stringify({ event: "atlas.session.routing.ready" }));
       const page = context.pages()[0] ?? await context.newPage();
       console.log(JSON.stringify({ event: "atlas.session.page.ready" }));
@@ -206,7 +223,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       const accessToken = randomBytes(32).toString("base64url");
       const session = {
         id, ownerHash, accessHash: createHash("sha256").update(accessToken).digest("hex"),
-        browser, context, activePage: page, pageIds: new Map([[page, randomUUID()]]),
+        browser, context, contexts: [context], activePage: page, pageIds: new Map([[page, randomUUID()]]),
         createdAt: now(), lastActivity: now(), expiresAt: now() + sessionTtlMs,
         maxExpiresAt: now() + MAX_TTL_MS,
         actionCount: 0, actionWindowAt: now(), closed: false,
@@ -242,7 +259,7 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
   async function state(session) { return visibleState(session); }
   async function active(session) {
     if (!session.activePage || session.activePage.isClosed()) {
-      session.activePage = session.context.pages()[0] ?? await session.context.newPage();
+      session.activePage = sessionPages(session)[0] ?? await session.context.newPage();
       if (!session.pageIds.has(session.activePage)) session.pageIds.set(session.activePage, randomUUID());
     }
     return session.activePage;
@@ -472,8 +489,19 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
     }
     if (action === "newTab") {
       console.log(JSON.stringify({ event: "atlas.action.new_tab.started" }));
-      const newPage = await session.context.newPage();
-      console.log(JSON.stringify({ event: "atlas.action.new_tab.page_created" }));
+      let newPage;
+      const primaryPagePromise = session.context.newPage();
+      try {
+        newPage = await withTimeout(primaryPagePromise, 5_000, "The active Chromium context did not create a tab in time.");
+      } catch (error) {
+        primaryPagePromise.then((latePage) => latePage.close().catch(() => undefined)).catch(() => undefined);
+        console.warn(JSON.stringify({ event: "atlas.action.new_tab.context_fallback", reason: safeMessage(error) }));
+        newPage = await withTimeout(session.browser.newPage(), 10_000, "Chromium could not create a fallback tab; restart the browser session and retry.");
+        const fallbackContext = newPage.context();
+        await installPublicUrlGuard(fallbackContext);
+        if (!session.contexts.includes(fallbackContext)) session.contexts.push(fallbackContext);
+      }
+      console.log(JSON.stringify({ event: "atlas.action.new_tab.page_created", isolatedContext: newPage.context() !== session.context }));
       const tabId = randomUUID();
       session.pageIds.set(newPage, tabId);
       session.activePage = newPage;
@@ -502,11 +530,16 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
     if (action === "closeTab") {
       const target = [...session.pageIds.entries()].find(([page, id]) => id === payload.tabId && !page.isClosed())?.[0];
       if (!target) throw new Error("That browser tab no longer exists.");
-      if (session.context.pages().length <= 1) throw new Error("Cannot close the final browser tab; close the browser session instead.");
+      if (sessionPages(session).length <= 1) throw new Error("Cannot close the final browser tab; close the browser session instead.");
       const id = session.pageIds.get(target);
+      const owningContext = target.context();
       await target.close();
       session.pageIds.delete(target);
-      if (target === session.activePage) session.activePage = session.context.pages()[0];
+      if (owningContext !== session.context && owningContext.pages().length === 0) {
+        await owningContext.close().catch(() => undefined);
+        session.contexts = session.contexts.filter((context) => context !== owningContext);
+      }
+      if (target === session.activePage) session.activePage = sessionPages(session)[0];
       return { ...(await state(session)), closedTabId: id };
     }
     if (action === "youtubePlay") {
