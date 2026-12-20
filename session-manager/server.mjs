@@ -480,9 +480,16 @@ export function createSessionManager({ env = process.env, connectBrowser = conne
       if (payload.url) {
         const url = await validatePublicUrl(String(payload.url));
         console.log(JSON.stringify({ event: "atlas.action.new_tab.url_validated", origin: url.origin }));
-        await newPage.goto(url.href, { waitUntil: "commit", timeout: ACTION_TIMEOUT_MS });
-        await newPage.waitForLoadState("domcontentloaded", { timeout: 5_000 }).catch(() => undefined);
-        console.log(JSON.stringify({ event: "atlas.action.new_tab.navigation_complete", origin: url.origin }));
+        let navigationTimedOut = false;
+        try {
+          await newPage.goto(url.href, { waitUntil: "commit", timeout: 10_000 });
+        } catch (error) {
+          if (!/timeout|timed out/i.test(error instanceof Error ? error.message : String(error))) throw error;
+          navigationTimedOut = true;
+          if (newPage.url() !== url.href) throw error;
+        }
+        const domContentLoadedTimedOut = await newPage.waitForLoadState("domcontentloaded", { timeout: 2_000 }).then(() => false, () => true);
+        console.log(JSON.stringify({ event: "atlas.action.new_tab.navigation_complete", origin: url.origin, navigationTimedOut, domContentLoadedTimedOut }));
       }
       return state(session);
     }
