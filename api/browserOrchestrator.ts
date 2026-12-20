@@ -18,6 +18,16 @@ export class BrowserOrchestrator {
     private readonly defaultProvider: BrowserProviderId,
   ) {}
 
+  private readonly sessionBindings = new Map<string, { providerId: BrowserProviderId; ownerId: string }>();
+
+  private resolveSession(principal: BrowserPrincipal, sessionId: string, requested?: BrowserProviderId): BrowserProvider | undefined {
+    const binding = this.sessionBindings.get(sessionId);
+    if (!binding) return this.resolve(requested);
+    if (binding.ownerId !== principal.userId) return undefined;
+    if (requested && requested !== binding.providerId) return undefined;
+    return this.registry.get(binding.providerId);
+  }
+
   resolve(providerId?: BrowserProviderId): BrowserProvider | undefined {
     return this.registry.get(providerId ?? this.defaultProvider);
   }
@@ -48,6 +58,7 @@ export class BrowserOrchestrator {
         if (result.result?.sessionId) await provider.closeSession(principal, result.result.sessionId).catch(() => undefined);
         return failure('PROVIDER_MISMATCH', 'The provider returned a session for a different execution location.');
       }
+      if (result.ok && result.result?.sessionId) this.sessionBindings.set(result.result.sessionId, { providerId: provider.id, ownerId: principal.userId });
       return result;
     } catch (error) {
       return failure('PROVIDER_CREATE_FAILED', error instanceof Error ? error.message : 'Could not create browser session.', true);
@@ -56,12 +67,14 @@ export class BrowserOrchestrator {
 
   async closeSession(principal: BrowserPrincipal, sessionId: string, providerId?: BrowserProviderId) {
     const provider = this.resolve(providerId);
-    if (!provider) return failure('PROVIDER_UNAVAILABLE', 'The selected browser provider is not configured.');
-    return provider.closeSession(principal, sessionId);
+    if (!provider) return failure(this.sessionBindings.has(sessionId) ? 'SESSION_PROVIDER_MISMATCH' : 'PROVIDER_UNAVAILABLE', 'The selected provider does not match this session or is not configured.');
+    const result = await provider.closeSession(principal, sessionId);
+    if (result.ok) this.sessionBindings.delete(sessionId);
+    return result;
   }
 
   async execute(principal: BrowserPrincipal, sessionId: string, action: ProviderAction, providerId?: BrowserProviderId, tabId?: string) {
-    const provider = this.resolve(providerId);
+    const provider = this.resolveSession(principal, sessionId, providerId);
     if (!provider) return failure('PROVIDER_UNAVAILABLE', 'The selected browser provider is not configured.');
     return provider.execute(principal, sessionId, tabId, action);
   }
