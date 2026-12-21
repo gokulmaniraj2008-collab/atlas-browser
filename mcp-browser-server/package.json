@@ -1,0 +1,19 @@
+{
+  "name": "atlas-browser-mcp-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.20.2",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "playwright": "1.50.0",
+    "zod": "^3.24.2"
+  }
+}
